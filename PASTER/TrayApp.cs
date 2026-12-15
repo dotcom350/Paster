@@ -31,7 +31,14 @@ class TrayApp : ApplicationContext
         tray = new NotifyIcon { Icon = TrayIcon, Text = "Paster", Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenSettings(); };
         tray.BalloonTipClicked += (_, _) => { if (balloonIsUpdate && pendingUpdate != null) ShowUpdateDialog(pendingUpdate); };
-        doubleCtrl.Fired += () => { if (settings == null) Trigger(null); };
+        doubleCtrl.Fired += () => Trigger(null);
+        // Shortcuts stay active while Settings is open (so a new one can be tried right away);
+        // they pause only while a shortcut box is recording keys.
+        HotkeyBox.Capturing += on =>
+        {
+            if (on) { hotkeys.Clear(); doubleCtrl.Enabled = false; }
+            else ui.Post(_ => RegisterHotkeys(), null); // after the box has stored the new value
+        };
         hotkeys.Pressed += id =>
         {
             if (id == DictationHotkeyId) ToggleDictation();
@@ -112,18 +119,7 @@ class TrayApp : ApplicationContext
     void Apply()
     {
         BuildMenu();
-        var failed = new List<string>();
-        hotkeys.Clear();
-        doubleCtrl.Enabled = cfg.MainHotkey == HotkeyText.DoubleCtrl;
-        if (!doubleCtrl.Enabled && !hotkeys.Register(0, cfg.MainHotkey)) failed.Add(cfg.MainHotkey);
-        for (int i = 0; i < cfg.Prompts.Count; i++)
-            if (!string.IsNullOrEmpty(cfg.Prompts[i].Hotkey) && !hotkeys.Register(i + 1, cfg.Prompts[i].Hotkey))
-                failed.Add($"{cfg.Prompts[i].Hotkey} ({cfg.Prompts[i].Name})");
-        if (cfg.Dictation.Enabled && !string.IsNullOrEmpty(cfg.Dictation.Hotkey) && !hotkeys.Register(DictationHotkeyId, cfg.Dictation.Hotkey))
-            failed.Add($"{cfg.Dictation.Hotkey} ({L.T("Dictation", "Dictado")})");
-        if (failed.Count > 0)
-            Balloon(4000, L.T("Shortcuts unavailable", "Atajos no disponibles"),
-                L.T("Already used by another program: ", "Ya los usa otro programa: ") + string.Join(", ", failed), ToolTipIcon.Warning);
+        RegisterHotkeys();
 
         // recreate the widget so its menu follows the language
         widget?.Close(); widget = null;
@@ -138,9 +134,32 @@ class TrayApp : ApplicationContext
         }
     }
 
+    /// <summary>(Re)registers every shortcut from the current settings; warns about the ones another app owns.</summary>
+    void RegisterHotkeys()
+    {
+        var failed = new List<string>();
+        hotkeys.Clear();
+        doubleCtrl.Enabled = cfg.MainHotkey == HotkeyText.DoubleCtrl;
+        if (!doubleCtrl.Enabled && !hotkeys.Register(0, cfg.MainHotkey)) failed.Add(cfg.MainHotkey);
+        for (int i = 0; i < cfg.Prompts.Count; i++)
+            if (!string.IsNullOrEmpty(cfg.Prompts[i].Hotkey) && !hotkeys.Register(i + 1, cfg.Prompts[i].Hotkey))
+                failed.Add($"{cfg.Prompts[i].Hotkey} ({cfg.Prompts[i].Name})");
+        if (cfg.Dictation.Enabled && !string.IsNullOrEmpty(cfg.Dictation.Hotkey) && !hotkeys.Register(DictationHotkeyId, cfg.Dictation.Hotkey))
+            failed.Add($"{cfg.Dictation.Hotkey} ({L.T("Dictation", "Dictado")})");
+        if (failed.Count > 0)
+            Balloon(4000, L.T("Shortcuts unavailable", "Atajos no disponibles"),
+                L.T("Already used by another program: ", "Ya los usa otro programa: ") + string.Join(", ", failed), ToolTipIcon.Warning);
+        Log.Info($"hotkeys: main={cfg.MainHotkey} failed={failed.Count}");
+    }
+
     async void Trigger(PromptItem? direct)
     {
-        if (busy || dictation != null) return;
+        if (busy) return;
+        if (dictation != null)
+        {
+            if (dictation.IsBusy) return;   // recording or transcribing: don't interrupt it
+            dictation.Close();              // just showing a result or an error: get out of the way
+        }
         busy = true;
         try
         {
@@ -167,10 +186,10 @@ class TrayApp : ApplicationContext
     {
         if (dictation != null)
         {
-            if (dictation.IsRecording) dictation.Finish(); else dictation.Activate();
+            dictation.HotkeyPressed();
             return;
         }
-        if (!cfg.Dictation.Enabled || settings != null) return;
+        if (!cfg.Dictation.Enabled) return;
         popup?.Close();
         var target = Native.GetForegroundWindow();
         dictation = new DictationPopup(cfg, target);
@@ -183,8 +202,6 @@ class TrayApp : ApplicationContext
     void OpenSettings(int page)
     {
         if (settings != null) { settings.Activate(); return; }
-        hotkeys.Clear(); // so shortcuts can be typed inside the settings window
-        doubleCtrl.Enabled = false;
         settings = new SettingsForm(cfg, page) { PendingUpdate = pendingUpdate };
         settings.FormClosed += (_, _) => { settings = null; Apply(); MaybeInstallUpdate(); };
         settings.LanguageChanged += () =>

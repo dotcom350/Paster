@@ -10,7 +10,6 @@
   "✓ Heard: ": "✓ Gehört: ",
   "✓ Working. Reply: ": "✓ Funktioniert. Antwort: ",
   "✓ You have the latest version.": "✓ Sie haben die neueste Version.",
-  "✗ I didn't hear anything. Check the microphone and Windows privacy settings.": "✗ Ich habe nichts gehört. Prüfen Sie das Mikrofon und die Datenschutzeinstellungen von Windows.",
   "A new version of Paster is ready": "Eine neue Version von Paster ist da",
   "About": "Info",
   "Account & AI": "Konto & KI",
@@ -90,8 +89,6 @@
   "High": "Hoch",
   "Highlight the text you want to improve in any program. Nothing selected? Paster will write new text right where your cursor is.": "Markieren Sie in einem beliebigen Programm den Text, den Sie verbessern möchten. Nichts markiert? Dann schreibt Paster neuen Text direkt an der Cursorposition.",
   "How it works, step by step": "So funktioniert es, Schritt für Schritt",
-  "I didn't hear anything.": "Ich habe nichts gehört.",
-  "I didn't hear anything. Check your microphone and try again.": "Ich habe nichts gehört. Prüfen Sie Ihr Mikrofon und versuchen Sie es erneut.",
   "Icons by Reicon (reicon.dev) · MIT License": "Symbole von Reicon (reicon.dev) · MIT-Lizenz",
   "Improve": "Verbessern",
   "Improve instruction · also used by the “Improve” button": "Verbesserungsanweisung · wird auch von der Schaltfläche „Verbessern“ verwendet",
@@ -276,5 +273,14 @@
   "You have Paster {0}.": "Sie haben Paster {0}.",
   "Your dictation": "Ihr Diktat",
   "Your Plus/Pro plan · no API key": "Ihr Plus/Pro-Abo · ohne API-Schlüssel",
-  "Your text goes only to the AI you choose, only when you ask. Your clipboard is restored.": "Ihr Text geht nur an die gewählte KI und nur auf Ihre Anfrage. Ihre Zwischenablage wird wiederhergestellt."
+  "Your text goes only to the AI you choose, only when you ask. Your clipboard is restored.": "Ihr Text geht nur an die gewählte KI und nur auf Ihre Anfrage. Ihre Zwischenablage wird wiederhergestellt.",
+  "Microphone settings": "Mikrofoneinstellungen",
+  "Close (Esc)": "Schließen (Esc)",
+  "Transcription is taking too long. Check your internet connection and try again.": "Die Transkription dauert zu lange. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+  "Esc closes": "Esc schließt",
+  "{0} tries again · Esc closes": "{0} versucht es erneut · Esc schließt",
+  "The microphone isn't sending any audio. Check that it's connected, or choose another one in Settings → Dictation.": "Das Mikrofon sendet keinen Ton. Prüfen Sie, ob es angeschlossen ist, oder wählen Sie unter Einstellungen → Diktat ein anderes.",
+  "Your microphone only sent silence. Windows may be blocking it: open Microphone settings and turn on “Let desktop apps access your microphone”. Also check that it isn't muted.": "Ihr Mikrofon hat nur Stille gesendet. Möglicherweise blockiert Windows es: Öffnen Sie die Mikrofoneinstellungen und aktivieren Sie „Desktop-Apps den Zugriff auf Ihr Mikrofon erlauben“. Prüfen Sie auch, ob es stummgeschaltet ist.",
+  "The recording was too short. Speak, then finish.": "Die Aufnahme war zu kurz. Sprechen Sie und beenden Sie dann.",
+  "I didn't hear anything. Speak closer to the microphone, or choose another one in Settings → Dictation.": "Ich habe nichts gehört. Sprechen Sie näher am Mikrofon oder wählen Sie unter Einstellungen → Diktat ein anderes."
 }

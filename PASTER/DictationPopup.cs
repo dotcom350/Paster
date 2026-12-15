@@ -7,7 +7,7 @@ namespace Paster;
 /// </summary>
 class DictationPopup : Form
 {
-    enum Stage { Recording, Transcribing, Review, Improving }
+    enum Stage { Recording, Transcribing, Review, Improving, Error }
 
     const int WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80;
     readonly AppConfig cfg;
@@ -17,17 +17,20 @@ class DictationPopup : Form
     readonly Label title, timeLbl, hint, status;
     readonly Card card;
     readonly TextBox text = new();
-    readonly FlatBtn btnDone, btnCancel, btnInsert, btnImprove, btnCopy, btnAgain;
+    readonly FlatBtn btnDone, btnCancel, btnInsert, btnImprove, btnCopy, btnAgain, btnClose, btnRetry, btnMicSettings;
     readonly System.Windows.Forms.Timer tick = new() { Interval = 50 };
     Recorder? rec;
     CancellationTokenSource? cts;
     Stage stage;
     bool noActivate = true, leaving;
+    Recorder.Quality? lastProblem;
 
     static int W => Ui.S(460);
     static int P => Ui.S(16);
 
     public bool IsRecording => stage == Stage.Recording;
+    /// <summary>Recording, transcribing or improving: work in progress that a hotkey shouldn't throw away.</summary>
+    public bool IsBusy => stage is Stage.Recording or Stage.Transcribing or Stage.Improving;
 
     public DictationPopup(AppConfig cfg, IntPtr target)
     {
@@ -47,6 +50,13 @@ class DictationPopup : Form
         btnCancel = new FlatBtn(L.T("Cancel", "Cancelar"), FlatBtn.Kinds.Ghost, Ui.GClose);
         btnDone.Click += (_, _) => Finish();
         btnCancel.Click += (_, _) => Close();
+        // always visible, so the window can be closed in every state even if it never got keyboard focus
+        btnClose = new FlatBtn("", FlatBtn.Kinds.Ghost, Ui.GClose) { Size = Ui.S(30, 30) };
+        btnClose.Click += (_, _) => Close();
+        btnRetry = new FlatBtn(L.T("Try again", "Reintentar"), FlatBtn.Kinds.Primary, "mic");
+        btnRetry.Click += (_, _) => StartRecording();
+        btnMicSettings = new FlatBtn(L.T("Microphone settings", "Configuración del micrófono"), FlatBtn.Kinds.Secondary, Ui.GSettings);
+        btnMicSettings.Click += (_, _) => Recorder.OpenPrivacySettings();
 
         card = new Card(W - 2 * P, Ui.S(12));
         text.Multiline = true; text.ScrollBars = ScrollBars.Vertical; text.BorderStyle = BorderStyle.None;
@@ -61,6 +71,7 @@ class DictationPopup : Form
         var tip = new ToolTip();
         tip.SetToolTip(btnCopy, L.T("Copy", "Copiar"));
         tip.SetToolTip(btnAgain, L.T("Record again", "Grabar de nuevo"));
+        tip.SetToolTip(btnClose, L.T("Close (Esc)", "Cerrar (Esc)"));
         btnInsert.Click += async (_, _) => await Insert();
         btnImprove.Click += (_, _) => ShowImproveMenu();
         btnCopy.Click += (_, _) => { TextGrabber.Copy(text.Text.Trim()); status.ForeColor = Ui.Muted; status.Text = L.T("Copied ✓", "Copiado ✓"); };
@@ -69,12 +80,13 @@ class DictationPopup : Form
         tick.Tick += (_, _) =>
         {
             if (rec == null) return;
+            if (rec.Stalled) { Finish(); return; } // device open but no audio at all: stop and explain
             wave.Push(rec.Level);
             var e = rec.Elapsed;
             timeLbl.Text = $"{(int)e.TotalMinutes}:{e.Seconds:00}";
         };
 
-        Controls.AddRange(new Control[] { mic, title, timeLbl, wave, hint, status, btnDone, btnCancel, card, btnInsert, btnImprove, btnCopy, btnAgain });
+        Controls.AddRange(new Control[] { mic, title, timeLbl, wave, hint, status, btnDone, btnCancel, card, btnInsert, btnImprove, btnCopy, btnAgain, btnRetry, btnMicSettings, btnClose });
     }
 
     // ----------------------------------------------------------------- window behaviour
@@ -101,7 +113,15 @@ class DictationPopup : Form
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Ui.RoundWindow(this, Ui.Border); }
 
-    protected override void OnShown(EventArgs e) { base.OnShown(e); StartRecording(); }
+    /// <summary>Preview only (--demo-dictation error): open straight in the error state.</summary>
+    public bool DemoError { get; set; }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (DemoError) Fail(Recorder.Explain(Recorder.Quality.Muted), Recorder.Quality.Muted);
+        else StartRecording();
+    }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
@@ -158,25 +178,34 @@ class DictationPopup : Form
         tick.Start();
     }
 
+    /// <summary>What the dictation hotkey does while this window is open.</summary>
+    public void HotkeyPressed()
+    {
+        if (stage == Stage.Recording) Finish();
+        else if (stage == Stage.Error) StartRecording();
+        else if (stage == Stage.Review) { AllowActivation(); Activate(); }
+    }
+
     /// <summary>Stops recording and transcribes (also called when the dictation hotkey is pressed again).</summary>
     public async void Finish()
     {
         if (stage != Stage.Recording || rec == null) return;
         tick.Stop();
-        byte[] wav = rec.Stop();
-        bool silent = rec.WasSilent;
-        rec.Dispose(); rec = null;
-        if (silent)
-        {
-            Fail(L.T("I didn't hear anything. Check your microphone and try again.", "No escuché nada. Revisa el micrófono e inténtalo de nuevo."));
-            return;
-        }
-        SetStage(Stage.Transcribing);
+        var r = rec; rec = null;
+        SetStage(Stage.Transcribing);            // instant feedback; the device is released in the background
         cts = new CancellationTokenSource();
         var token = cts.Token;
+        bool timedOut = false;
         try
         {
-            string result = await Transcriber.TranscribeAsync(cfg, wav, token);
+            var take = await r.StopAsync();
+            if (IsDisposed || token.IsCancellationRequested) return;
+            if (take.Quality != Recorder.Quality.Ok) { Fail(Recorder.Explain(take.Quality), take.Quality); return; }
+            // never leave the user waiting forever: about a minute, a bit more for long recordings
+            cts.CancelAfter(TimeSpan.FromSeconds(45 + take.Length.TotalSeconds / 2));
+            string result;
+            try { result = await Transcriber.TranscribeAsync(cfg, take.Wav, token); }
+            catch (OperationCanceledException) when (!IsDisposed && !leaving) { timedOut = true; throw; }
             if (IsDisposed || token.IsCancellationRequested) return;
             if (result.Length == 0) { Fail(L.T("No speech recognised.", "No se reconoció ninguna voz.")); return; }
             text.Text = result;
@@ -189,7 +218,12 @@ class DictationPopup : Form
             if (cfg.Dictation.AutoInsert && text.TextLength > 0) { await Insert(); return; }
             SetStage(Stage.Review);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            if (timedOut && !IsDisposed)
+                Fail(L.T("Transcription is taking too long. Check your internet connection and try again.",
+                         "La transcripción está tardando demasiado. Revisa tu conexión a internet e inténtalo de nuevo."));
+        }
         catch (Exception ex) { Log.Error("transcribe", ex); if (!IsDisposed) Fail(ex.Message); }
     }
 
@@ -251,28 +285,30 @@ class DictationPopup : Form
         Close();
     }
 
-    void Fail(string message)
+    void Fail(string message, Recorder.Quality? problem = null)
     {
         if (IsDisposed) return;
         tick.Stop();
         rec?.Dispose(); rec = null;
+        lastProblem = problem;
+        Log.Info("dictation: " + (problem?.ToString() ?? "error"));
         text.Text = "⚠ " + message;
-        SetStage(Stage.Review);
-        btnInsert.Enabled = btnImprove.Enabled = btnCopy.Enabled = false;
-        status.ForeColor = Ui.Danger; status.Text = L.T("Error", "Error");
+        SetStage(Stage.Error);
     }
 
     // ----------------------------------------------------------------- layout
     void SetStage(Stage s)
     {
         stage = s;
-        bool recording = s == Stage.Recording, transcribing = s == Stage.Transcribing, review = s is Stage.Review or Stage.Improving;
+        bool recording = s == Stage.Recording, transcribing = s == Stage.Transcribing, error = s == Stage.Error,
+             review = s is Stage.Review or Stage.Improving or Stage.Error;
         mic.State = recording ? MicVisual.States.Recording : transcribing || s == Stage.Improving ? MicVisual.States.Busy : MicVisual.States.Idle;
         title.Text = s switch
         {
             Stage.Recording => L.T("Listening…", "Escuchando…"),
             Stage.Transcribing => L.T("Transcribing…", "Transcribiendo…"),
             Stage.Improving => L.T("Improving with AI…", "Mejorando con IA…"),
+            Stage.Error => L.T("Dictation error", "Error de dictado"),
             _ => L.T("Your dictation", "Tu dictado"),
         };
         string hk = HotkeyText.Display(cfg.Dictation.Hotkey);
@@ -281,9 +317,13 @@ class DictationPopup : Form
                   : transcribing ? L.T("Turning your voice into text with GPT", "Convirtiendo tu voz en texto con GPT") : "";
         timeLbl.Visible = wave.Visible = btnDone.Visible = recording;
         btnCancel.Visible = recording || transcribing;
-        card.Visible = btnInsert.Visible = btnImprove.Visible = btnCopy.Visible = btnAgain.Visible = status.Visible = review;
+        card.Visible = review;
+        btnInsert.Visible = btnImprove.Visible = btnCopy.Visible = btnAgain.Visible = status.Visible = review && !error;
         btnInsert.Enabled = btnImprove.Enabled = btnCopy.Enabled = btnAgain.Enabled = s == Stage.Review;
-        text.ReadOnly = s == Stage.Improving;
+        btnRetry.Visible = error;
+        btnMicSettings.Visible = error && lastProblem is Recorder.Quality.Muted or Recorder.Quality.NoData;
+        text.ReadOnly = s is Stage.Improving or Stage.Error;
+        text.ForeColor = error ? Ui.Danger : Ui.Text;
         if (review) { AllowActivation(); text.Focus(); text.SelectionStart = text.TextLength; }
         DoLayout();
     }
@@ -298,8 +338,8 @@ class DictationPopup : Form
             mic.Size = Ui.S(84, 84);
             mic.Location = new Point(P - Ui.S(6), y - Ui.S(4));
             int x = mic.Right + Ui.S(6);
-            title.SetBounds(x, y + Ui.S(4), w - x - Ui.S(50), Ui.S(26));
-            timeLbl.SetBounds(W - P - Ui.S(60), y + Ui.S(4), Ui.S(60), Ui.S(26));
+            title.SetBounds(x, y + Ui.S(4), W - Ui.S(104) - x, Ui.S(26));
+            timeLbl.SetBounds(W - Ui.S(44) - Ui.S(60), y + Ui.S(4), Ui.S(60), Ui.S(26)); // left of the close button
             wave.SetBounds(x, y + Ui.S(34), W - P - x, Ui.S(34));
             hint.SetBounds(x, y + Ui.S(34), W - P - x, Ui.S(34));
             hint.Visible = !wave.Visible;
@@ -320,22 +360,35 @@ class DictationPopup : Form
             mic.Location = new Point(P - Ui.S(2), y - Ui.S(2));
             title.SetBounds(mic.Right + Ui.S(8), y + Ui.S(6), w - Ui.S(60), Ui.S(26));
             y += Ui.S(46);
-            int ch = Ui.S(150);
+            bool error = stage == Stage.Error;
+            int ch = error ? Ui.S(116) : Ui.S(150);
             card.SetBounds(P, y, w, ch);
             text.SetBounds(Ui.S(12), Ui.S(10), w - Ui.S(18), ch - Ui.S(18));
             y += ch + Ui.S(12);
-            btnInsert.Location = new Point(P, y);
-            btnImprove.Location = new Point(btnInsert.Right + Ui.S(8), y);
-            btnCopy.Location = new Point(btnImprove.Right + Ui.S(4), y);
-            btnAgain.Location = new Point(btnCopy.Right + Ui.S(2), y);
-            status.SetBounds(btnAgain.Right + Ui.S(8), y, W - P - btnAgain.Right - Ui.S(8), btnInsert.Height);
+            if (error)
+            {
+                btnRetry.Location = new Point(P, y);
+                btnMicSettings.Location = new Point(btnRetry.Right + Ui.S(8), y);
+            }
+            else
+            {
+                btnInsert.Location = new Point(P, y);
+                btnImprove.Location = new Point(btnInsert.Right + Ui.S(8), y);
+                btnCopy.Location = new Point(btnImprove.Right + Ui.S(4), y);
+                btnAgain.Location = new Point(btnCopy.Right + Ui.S(2), y);
+                status.SetBounds(btnAgain.Right + Ui.S(8), y, W - P - btnAgain.Right - Ui.S(8), btnInsert.Height);
+            }
             y += btnInsert.Height + Ui.S(10);
             hint.Visible = true;
-            hint.Text = L.T("Enter inserts · Ctrl+Enter from the text box · Esc closes", "Enter inserta · Ctrl+Enter desde el texto · Esc cierra");
+            string dk = string.IsNullOrEmpty(cfg.Dictation.Hotkey) ? "" : HotkeyText.Display(cfg.Dictation.Hotkey);
+            hint.Text = error ? (dk == "" ? L.T("Esc closes", "Esc cierra") : L.F("{0} tries again · Esc closes", "{0} reintenta · Esc cierra", dk))
+                              : L.T("Enter inserts · Ctrl+Enter from the text box · Esc closes", "Enter inserta · Ctrl+Enter desde el texto · Esc cierra");
             hint.SetBounds(P, y, w, Ui.S(18));
             y += Ui.S(18) + Ui.S(12);
         }
         Height = y;
+        btnClose.Location = new Point(W - Ui.S(8) - btnClose.Width, Ui.S(8));
+        btnClose.BringToFront();
         PlaceOnScreen();
         Invalidate();
     }

@@ -125,16 +125,15 @@ class ActionPopup : Form
             return;
         }
         var r = rec; rec = null;
-        byte[] wav = r.Stop();
-        bool silent = r.WasSilent;
-        r.Dispose();
-        if (silent) { mic.State = MicVisual.States.Idle; ShowDictationError(L.T("I didn't hear anything.", "No escuché nada.")); return; }
         mic.State = MicVisual.States.Busy;
         input.Box.PlaceholderText = L.T("Transcribing…", "Transcribiendo…");
         try
         {
-            using var c = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            string said = await Transcriber.TranscribeAsync(cfg, wav, c.Token);
+            var take = await r.StopAsync();
+            if (IsDisposed) return;
+            if (take.Quality != Recorder.Quality.Ok) { ShowDictationError(Recorder.Explain(take.Quality)); return; }
+            using var c = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            string said = await Transcriber.TranscribeAsync(cfg, take.Wav, c.Token);
             if (IsDisposed) return;
             input.Text = (input.Text.Trim() + " " + said).Trim();
             input.Box.SelectionStart = input.Box.TextLength;

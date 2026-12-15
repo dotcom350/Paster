@@ -38,7 +38,9 @@ static class Program
             }
             if (args[0] == "--demo-dictation")
             {
-                Application.Run(new DictationPopup(cfg, IntPtr.Zero) { ShowInTaskbar = true });
+                var dp = new DictationPopup(cfg, IntPtr.Zero) { ShowInTaskbar = true };
+                if (args.Length > 1 && args[1] == "error") dp.DemoError = true;  // preview the "microphone blocked" state
+                Application.Run(dp);
                 return;
             }
             if (args[0] == "--demo-settings")

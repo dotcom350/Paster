@@ -90,7 +90,7 @@ static class Native
     static readonly ushort[] Modifiers = { VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN };
 
     /// <summary>Waits until the user releases the hotkey modifiers so Ctrl+C is not mixed with Alt/Shift.</summary>
-    public static async Task WaitModifiersReleasedAsync(int timeoutMs = 1500)
+    public static async Task WaitModifiersReleasedAsync(int timeoutMs = 600)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (Modifiers.Any(m => IsDown(m)) && sw.ElapsedMilliseconds < timeoutMs)

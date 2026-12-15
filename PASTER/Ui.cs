@@ -550,10 +550,17 @@ class Card : Panel
 class HotkeyBox : InputBox
 {
     public event Action<string>? Changed;
+    /// <summary>True while any shortcut box has focus: global shortcuts are paused so the keys reach the box.</summary>
+    public static event Action<bool>? Capturing;
+    /// <summary>Re-registers the global shortcuts after a setting changed them outside a shortcut box.</summary>
+    public static void Commit() => Capturing?.Invoke(false);
+
     public HotkeyBox(string value) : base(L.T("Click here and press a key combination", "Haz clic aquí y pulsa la combinación"), Ui.GKeyboard)
     {
         ReadOnlyBox = true;
         Text = value;
+        Box.GotFocus += (_, _) => Capturing?.Invoke(true);
+        Box.LostFocus += (_, _) => Capturing?.Invoke(false);
         Box.KeyDown += (_, e) =>
         {
             e.SuppressKeyPress = true; e.Handled = true;

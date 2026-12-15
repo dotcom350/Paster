@@ -3,6 +3,20 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.1] - 2026-12-15
+
+### Fixed
+- **The dictation window could freeze and not close.** Stopping the microphone no longer blocks the
+  window, even with USB or Bluetooth headsets. The window always has a close button.
+- **Clearer dictation errors.** Paster now tells apart a microphone blocked by Windows privacy settings
+  (with a button that opens them), a microphone that sends no audio, and a recording that is too quiet.
+  Quiet microphones are amplified instead of rejected. "Try again" is one click away.
+- **Transcription never hangs:** if it takes too long, you get a message instead of an endless wait.
+- **Shortcuts work while Settings is open,** so a new shortcut can be tried right away. They only pause
+  while you are typing one into a shortcut box.
+- **The main shortcut no longer stops working** when a dictation window is left open.
+- **Faster response** after pressing a shortcut.
+
 ## [1.4.0] - 2026-12-14
 
 ### New

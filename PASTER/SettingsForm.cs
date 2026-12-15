@@ -489,7 +489,7 @@ class SettingsForm : Form
         {
             var b = new FlatBtn(label, cfg.MainHotkey == val ? FlatBtn.Kinds.Primary : FlatBtn.Kinds.Secondary, cfg.MainHotkey == val ? Ui.GAccept : (val == HotkeyText.DoubleCtrl ? Ui.GBolt : Ui.GKeyboard))
             { Margin = new Padding(0, 0, Ui.S(8), Ui.S(8)) };
-            b.Click += (_, _) => { cfg.MainHotkey = val; BeginInvoke(() => ShowPage(PageGeneral)); };
+            b.Click += (_, _) => { cfg.MainHotkey = val; HotkeyBox.Commit(); BeginInvoke(() => ShowPage(PageGeneral)); };
             picks.Controls.Add(b);
         }
         int pw = key.Width - 2 * key.Pad;
@@ -697,14 +697,19 @@ class SettingsForm : Form
                 return;
             }
             var r = testRec; testRec = null;
-            var wav = r.Stop(); bool silent = r.WasSilent; r.Dispose();
-            if (silent) { testMic.State = MicVisual.States.Idle; testLbl.ForeColor = Ui.Danger; testLbl.Text = L.T("✗ I didn't hear anything. Check the microphone and Windows privacy settings.", "✗ No escuché nada. Revisa el micrófono y la privacidad de Windows."); return; }
             testMic.State = MicVisual.States.Busy;
             testLbl.ForeColor = Ui.Muted; testLbl.Text = L.T("Transcribing…", "Transcribiendo…");
             try
             {
-                using var c = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-                string said = await Transcriber.TranscribeAsync(cfg, wav, c.Token);
+                var take = await r.StopAsync();
+                if (testLbl.IsDisposed) return;
+                if (take.Quality != Recorder.Quality.Ok)
+                {
+                    testLbl.ForeColor = Ui.Danger; testLbl.Text = "✗ " + Recorder.Explain(take.Quality);
+                    return;
+                }
+                using var c = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                string said = await Transcriber.TranscribeAsync(cfg, take.Wav, c.Token);
                 if (testLbl.IsDisposed) return;
                 testLbl.ForeColor = Ui.AccentFg; testLbl.Text = L.T("✓ Heard: ", "✓ Escuché: ") + "“" + said + "”";
             }
