@@ -8,7 +8,7 @@
     <Copyright>© 2026 David Rumbaut Torres</Copyright>
     <NeutralLanguage>en</NeutralLanguage>
     <!-- GitHub "owner/repo" whose Releases deliver updates. Empty = update checks disabled. -->
-    <UpdateRepository Condition="'$(UpdateRepository)' == ''"></UpdateRepository>
+    <UpdateRepository Condition="'$(UpdateRepository)' == ''">dotcom350/Paster</UpdateRepository>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>
