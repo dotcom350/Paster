@@ -3,6 +3,14 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.2] - 2026-12-15
+
+### Fixed
+- **Updates no longer fail with "the file is being used by another process".** The installer now
+  replaces files one by one instead of renaming the whole folder, so it completes even if Paster
+  didn't close in time, its folder is open in Explorer, or an antivirus is scanning it.
+- Uninstalling removes everything it can even if a file is still in use.
+
 ## [1.4.1] - 2026-12-15
 
 ### Fixed

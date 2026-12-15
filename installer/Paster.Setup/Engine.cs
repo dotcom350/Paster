@@ -44,10 +44,10 @@ namespace PasterSetup
             Report(0.02, Txt.Get("step.closing"));
             CloseRunningPaster();
 
-            // 1. unpack to a staging folder next to the target
+            // 1. unpack to a staging folder next to the target (same volume, so files can be moved in)
             Report(0.06, Txt.Get("step.files"));
-            string stage = InstallDir + ".new";
-            if (Directory.Exists(stage)) Directory.Delete(stage, true);
+            CleanStaleStages();
+            string stage = InstallDir + ".new-" + Guid.NewGuid().ToString("N").Substring(0, 8);
             Directory.CreateDirectory(stage);
             using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
             {
@@ -64,18 +64,15 @@ namespace PasterSetup
                 }
             }
 
-            // 2. swap folders (keeps the private .NET runtime, if any)
-            string old = InstallDir + ".old";
-            if (Directory.Exists(old)) TryDelete(old);
-            if (Directory.Exists(InstallDir))
+            // 2. move the new files in one by one. Renaming the whole folder fails as soon as anything
+            //    inside is open (a Paster that won't quit, an Explorer window, an antivirus scan);
+            //    a single file in use can still be renamed aside, so the update always completes.
+            try { ReplaceFiles(stage, InstallDir); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Retry(() => Directory.Move(InstallDir, old));
-                string oldRt = Path.Combine(old, "runtime");
-                if (Directory.Exists(oldRt) && !Directory.Exists(Path.Combine(stage, "runtime")))
-                    Directory.Move(oldRt, Path.Combine(stage, "runtime"));
+                throw new Exception(Txt.Get("inuse.error") + "\n" + ex.Message, ex);
             }
-            Retry(() => Directory.Move(stage, InstallDir));
-            if (Directory.Exists(old)) TryDelete(old);
+            finally { TryDelete(stage); }
             Report(0.32, Txt.Get("step.files"));
 
             // 3. .NET 10 Desktop Runtime (system-wide, or a private copy in .\runtime)
@@ -197,9 +194,89 @@ namespace PasterSetup
             using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k?.GetValue(AppName) != null) k.DeleteValue(AppName);
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
             Report(0.45, Txt.Get("step.removing"));
-            if (Directory.Exists(InstallDir)) Retry(() => Directory.Delete(InstallDir, true));
+            if (Directory.Exists(InstallDir))
+            {
+                try { Retry(() => Directory.Delete(InstallDir, true), 8); }
+                catch
+                {
+                    // something still holds a file: remove everything else, it is all unregistered anyway
+                    foreach (var f in Directory.GetFiles(InstallDir, "*", SearchOption.AllDirectories)) try { File.Delete(f); } catch { }
+                    TryDelete(InstallDir);
+                }
+            }
+            CleanStaleStages();
             if (deleteData && Directory.Exists(DataDir)) TryDelete(DataDir);
             Report(1, Txt.Get("step.finishing"));
+        }
+
+        // ------------------------------------------------------------------ file replacement
+        const string AsideExt = ".paster-old";
+
+        /// <summary>Puts every file of <paramref name="stage"/> into <paramref name="target"/>, then removes files
+        /// the new version no longer ships (never the private .NET runtime).</summary>
+        static void ReplaceFiles(string stage, string target)
+        {
+            Directory.CreateDirectory(target);
+            DeleteAsideFiles(target); // leftovers of a previous update whose files were in use back then
+            var shipped = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var src in Directory.GetFiles(stage, "*", SearchOption.AllDirectories))
+            {
+                string rel = src.Substring(stage.Length).TrimStart('\\');
+                shipped.Add(rel);
+                string dest = Path.Combine(target, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                Retry(() => ReplaceFile(src, dest));
+            }
+            foreach (var f in Directory.GetFiles(target, "*", SearchOption.AllDirectories))
+            {
+                string rel = f.Substring(target.Length).TrimStart('\\');
+                if (shipped.Contains(rel) || rel.EndsWith(AsideExt, StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith("runtime\\", StringComparison.OrdinalIgnoreCase)) continue;
+                try { RemoveFile(f); } catch { }
+            }
+        }
+
+        static void ReplaceFile(string src, string dest)
+        {
+            if (File.Exists(dest)) RemoveFile(dest);
+            File.Move(src, dest);
+        }
+
+        /// <summary>Deletes a file; if it is in use, renames it out of the way (Windows allows that for running
+        /// programs and their DLLs) so it gets deleted on the next update.</summary>
+        static void RemoveFile(string path)
+        {
+            try { File.SetAttributes(path, FileAttributes.Normal); } catch { }
+            try { File.Delete(path); return; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            File.Move(path, path + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + AsideExt);
+        }
+
+        static void DeleteAsideFiles(string dir)
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(dir, "*" + AsideExt, SearchOption.AllDirectories))
+                    try { File.Delete(f); } catch { }
+            }
+            catch { }
+        }
+
+        /// <summary>Removes staging/backup folders left by an interrupted install (older versions used .new/.old).</summary>
+        static void CleanStaleStages()
+        {
+            try
+            {
+                string parent = Path.GetDirectoryName(InstallDir)!;
+                if (!Directory.Exists(parent)) return;
+                foreach (var d in Directory.GetDirectories(parent, AppName + ".*"))
+                {
+                    string n = Path.GetFileName(d);
+                    if (n.StartsWith(AppName + ".new", StringComparison.OrdinalIgnoreCase) || n.Equals(AppName + ".old", StringComparison.OrdinalIgnoreCase))
+                        TryDelete(d);
+                }
+            }
+            catch { }
         }
 
         // ------------------------------------------------------------------ helpers
@@ -215,7 +292,7 @@ namespace PasterSetup
                 try
                 {
                     int left = Math.Max(0, (int)(until - DateTime.UtcNow).TotalMilliseconds);
-                    if (!p.WaitForExit(left)) { p.Kill(); p.WaitForExit(3000); }
+                    if (!p.WaitForExit(left)) { p.Kill(); p.WaitForExit(5000); }
                 }
                 catch { }
             }
@@ -231,13 +308,14 @@ namespace PasterSetup
             return full;
         }
 
-        static void Retry(Action a)
+        /// <summary>Retries short-lived locks (antivirus scans, a process still exiting).</summary>
+        static void Retry(Action a, int attempts = 20)
         {
             for (int i = 0; ; i++)
             {
                 try { a(); return; }
-                catch (IOException) when (i < 20) { Thread.Sleep(250); }
-                catch (UnauthorizedAccessException) when (i < 20) { Thread.Sleep(250); }
+                catch (IOException) when (i < attempts) { Thread.Sleep(250); }
+                catch (UnauthorizedAccessException) when (i < attempts) { Thread.Sleep(250); }
             }
         }
 

@@ -48,6 +48,7 @@ class TrayApp : ApplicationContext
         ListenForSignals();
         Apply();
         Startup.Repair();
+        CleanUpdateLeftovers();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemTheme;
         Log.Info($"started {AppInfo.VersionText} lang={L.Lang}");
 
@@ -62,6 +63,17 @@ class TrayApp : ApplicationContext
         var first = new System.Windows.Forms.Timer { Interval = 15000 };
         first.Tick += async (_, _) => { first.Dispose(); await CheckForUpdates(false); };
         first.Start();
+    }
+
+    /// <summary>The installer renames files that were in use during an update to *.paster-old; delete them now.</summary>
+    static void CleanUpdateLeftovers()
+    {
+        try
+        {
+            foreach (var f in Directory.GetFiles(AppContext.BaseDirectory, "*.paster-old", SearchOption.AllDirectories))
+                try { File.Delete(f); } catch { }
+        }
+        catch { }
     }
 
     void Balloon(int ms, string title, string text, ToolTipIcon icon, bool isUpdate = false)

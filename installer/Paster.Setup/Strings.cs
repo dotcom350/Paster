@@ -38,6 +38,7 @@ namespace PasterSetup
                 ["uninstall.sub"] = "Your shortcuts and the program files will be deleted.",
                 ["nopayload"] = "This copy has no program files. Download the full installer.",
                 ["net.error"] = "Could not download .NET 10. Check your internet connection and try again.",
+                ["inuse.error"] = "A Paster file is still in use by another program. Close Paster (and any window showing its folder), or restart Windows, then run the installer again.",
             },
             ["es"] = new()
             {
@@ -58,6 +59,7 @@ namespace PasterSetup
                 ["uninstall.sub"] = "Se eliminarán los accesos directos y los archivos del programa.",
                 ["nopayload"] = "Esta copia no contiene los archivos del programa. Descarga el instalador completo.",
                 ["net.error"] = "No se pudo descargar .NET 10. Revisa tu conexión a internet e inténtalo de nuevo.",
+                ["inuse.error"] = "Otro programa está usando un archivo de Paster. Cierra Paster (y cualquier ventana que muestre su carpeta) o reinicia Windows, y vuelve a ejecutar el instalador.",
             },
             ["pt"] = new()
             {
@@ -78,6 +80,7 @@ namespace PasterSetup
                 ["uninstall.sub"] = "Os atalhos e os arquivos do programa serão apagados.",
                 ["nopayload"] = "Esta cópia não contém os arquivos do programa. Baixe o instalador completo.",
                 ["net.error"] = "Não foi possível baixar o .NET 10. Verifique sua conexão e tente novamente.",
+                ["inuse.error"] = "Outro programa está usando um arquivo do Paster. Feche o Paster (e qualquer janela que mostre a pasta dele) ou reinicie o Windows, e execute o instalador novamente.",
             },
             ["fr"] = new()
             {
@@ -98,6 +101,7 @@ namespace PasterSetup
                 ["uninstall.sub"] = "Les raccourcis et les fichiers du programme seront supprimés.",
                 ["nopayload"] = "Cette copie ne contient pas les fichiers du programme. Téléchargez l’installateur complet.",
                 ["net.error"] = "Impossible de télécharger .NET 10. Vérifiez votre connexion et réessayez.",
+                ["inuse.error"] = "Un autre programme utilise un fichier de Paster. Fermez Paster (et toute fenêtre affichant son dossier) ou redémarrez Windows, puis relancez l’installation.",
             },
             ["de"] = new()
             {
@@ -118,6 +122,7 @@ namespace PasterSetup
                 ["uninstall.sub"] = "Die Verknüpfungen und Programmdateien werden gelöscht.",
                 ["nopayload"] = "Diese Kopie enthält keine Programmdateien. Laden Sie das vollständige Installationsprogramm herunter.",
                 ["net.error"] = ".NET 10 konnte nicht geladen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+                ["inuse.error"] = "Eine Paster-Datei wird noch von einem anderen Programm verwendet. Schließen Sie Paster (und jedes Fenster, das seinen Ordner zeigt) oder starten Sie Windows neu und führen Sie das Setup erneut aus.",
             },
             ["it"] = new()
             {
@@ -138,6 +143,7 @@ namespace PasterSetup
                 ["uninstall.sub"] = "I collegamenti e i file del programma verranno eliminati.",
                 ["nopayload"] = "Questa copia non contiene i file del programma. Scarica il programma di installazione completo.",
                 ["net.error"] = "Impossibile scaricare .NET 10. Controlla la connessione e riprova.",
+                ["inuse.error"] = "Un altro programma sta usando un file di Paster. Chiudi Paster (e qualsiasi finestra che mostra la sua cartella) o riavvia Windows, poi esegui di nuovo l’installazione.",
             },
         };
     }
