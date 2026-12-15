@@ -218,7 +218,7 @@ class SettingsForm : Form
         };
         if (tbModel.Suggestions is { Count: > 0 })
         {
-            tbModel.ReadOnlyBox = true;   // a real selector; "Other model…" still allows typing any name
+            tbModel.PickOnly = true;   // a real selector; "Other model…" still allows typing any name
             tbModel.CustomItem = L.T("Other model…", "Otro modelo…");
         }
         if (!gpt && currentProvider != "ollama")
@@ -667,12 +667,12 @@ class SettingsForm : Form
         tbDictKey.Text = Secret.Unprotect(d.ApiKeyEnc);
         tbDictKey.Box.TextChanged += (_, _) => { d.ApiKeyEnc = Secret.Protect(tbDictKey.Text.Trim()); RefreshEngine(); };
         eng.Caption(L.T("Model (API key only)", "Modelo (solo con clave API)"));
-        tbDictModel = eng.Add(new InputBox("", Ui.GIdea) { Suggestions = Transcriber.Models.ToList(), ReadOnlyBox = true, CustomItem = L.T("Other model…", "Otro modelo…") }, Ui.S(40), Ui.S(14), 0, Ui.S(320));
+        tbDictModel = eng.Add(new InputBox("", Ui.GIdea) { Suggestions = Transcriber.Models.ToList(), PickOnly = true, CustomItem = L.T("Other model…", "Otro modelo…") }, Ui.S(40), Ui.S(14), 0, Ui.S(320));
         tbDictModel.Text = d.Model;
         eng.Caption(L.T("Spoken language · “Automatic” detects it by itself", "Idioma hablado · «Automático» lo detecta solo"));
         var tbLang = eng.Add(new InputBox(L.T("Automatic", "Automático"), Ui.GLanguage)
         {
-            Suggestions = new() { "", "es", "en", "pt", "fr", "de", "it" }, ReadOnlyBox = true,
+            Suggestions = new() { "", "es", "en", "pt", "fr", "de", "it" }, PickOnly = true,
             Labels = code => code == "" ? L.T("Automatic", "Automático") : L.NativeName(code),
         }, Ui.S(40), 0, 0, Ui.S(260));
         tbLang.Text = d.Language;
@@ -686,7 +686,7 @@ class SettingsForm : Form
         var devices = Recorder.Devices();
         var names = new List<string> { L.T("Windows default", "Predeterminado de Windows") };
         names.AddRange(devices);
-        var devBox = micCard.Add(new InputBox("", "mic") { Suggestions = names, ReadOnlyBox = true }, Ui.S(40), Ui.S(14), 0, Ui.S(420));
+        var devBox = micCard.Add(new InputBox("", "mic") { Suggestions = names, PickOnly = true }, Ui.S(40), Ui.S(14), 0, Ui.S(420));
         devBox.Text = d.Device >= 0 && d.Device < devices.Count ? devices[d.Device] : names[0];
         devBox.Box.TextChanged += (_, _) => d.Device = devices.IndexOf(devBox.Text);
         var testRow = new Panel { BackColor = Ui.Surface };

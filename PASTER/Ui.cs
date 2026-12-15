@@ -385,8 +385,11 @@ class InputBox : Painted
     string pickValue = "";
     Func<string, string>? labelOf;
 
+    /// <summary>The text can't be typed, but the box still takes focus and keys (used by HotkeyBox).</summary>
+    public bool ReadOnlyBox { set { Box.ReadOnly = value; Box.BackColor = Ui.Surface2; Box.Cursor = value ? Cursors.Hand : Cursors.IBeam; } }
+
     /// <summary>Turns the box into a selector: the value can only be chosen from Suggestions.</summary>
-    public bool ReadOnlyBox
+    public bool PickOnly
     {
         set
         {
@@ -434,7 +437,7 @@ class InputBox : Painted
             other.Click += (_, _) =>
             {
                 string v = pickValue;
-                ReadOnlyBox = false;
+                PickOnly = false;
                 Box.Text = v; PerformLayout();
                 Box.Focus(); Box.SelectAll();
             };

@@ -3,6 +3,12 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.5] - 2026-12-15
+
+### Fixed
+- **Shortcut boxes work again.** In 1.4.4 clicking a shortcut box (main shortcut, dictation, actions)
+  did nothing, so no new shortcut could be recorded. The new dropdown selectors no longer affect them.
+
 ## [1.4.4] - 2026-12-15
 
 ### Improved
