@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/dotcom350/Paster/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/dotcom350/Paster?label=download&style=for-the-badge"></a>
   <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge">
-  <a href="#virustotal-scan"><img alt="VirusTotal 0/66" src="https://img.shields.io/badge/VirusTotal-0%2F66-2ea44f?style=for-the-badge"></a>
+  <a href="#virustotal-scan"><img alt="VirusTotal 67/69 clean" src="https://img.shields.io/badge/VirusTotal-67%2F69%20clean-2ea44f?style=for-the-badge"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
@@ -208,21 +208,32 @@ Please don't open a public issue. Use **[Report a vulnerability](https://github.
 
 ### VirusTotal scan
 
+**Installer `PasterSetup-1.4.0.exe`:**
+
 <p align="center">
-  <a href="https://www.virustotal.com/gui/file/9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07">
-    <img src="docs/images/virustotal-scan.png" width="760" alt="VirusTotal: 0 of 66 security vendors flagged Paster as malicious">
+  <a href="https://www.virustotal.com/gui/file/45cc0f4b740680f1b7e551e6f767116259323bc4a4cecc8e1274acef7ff926e4">
+    <img src="docs/images/virustotal-setup-1.4.0.png" width="760" alt="VirusTotal: 2 of 69 engines flag PasterSetup 1.4.0, both machine-learning detections">
   </a>
 </p>
 
-**Result: 0 of 66 antivirus engines detected anything.** This includes Microsoft, Kaspersky, BitDefender, ESET, Avast, Malwarebytes, Sophos, CrowdStrike and Google.
+**Result: 67 of 69 engines find nothing.** That includes Microsoft (Windows Defender), Google, Kaspersky, BitDefender, ESET, Avast, AVG, McAfee, Sophos, CrowdStrike and Trend Micro.
 
-How to read this screenshot:
+- **The scanned file:** it's exactly the file from the [1.4.0 release](https://github.com/dotcom350/Paster/releases/tag/v1.4.0). Its SHA-256 `45cc0f4b740680f1b7e551e6f767116259323bc4a4cecc8e1274acef7ff926e4` is the one published in `PasterSetup-1.4.0.exe.sha256`. Click the image to open the [full report](https://www.virustotal.com/gui/file/45cc0f4b740680f1b7e551e6f767116259323bc4a4cecc8e1274acef7ff926e4).
+- **The 2 detections are false positives from machine-learning models, not a virus:**
+  - **Malwarebytes:** `MachineLearning/Anomalous.100%`
+  - **Symantec:** `ML.Attribute.HighConfidence`
 
-- **What was scanned:** `PASTER.zip` (2.66 MB), a zip of the Paster program built on December 14, 2026.
-  - SHA-256 `9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07`. Click the image to open the [full report](https://www.virustotal.com/gui/file/9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07).
-  - It is **not** the 1.4.0 installer. Each version produces a different file, so the results of each one have to be checked separately. See [Verify your download](#verify-your-download).
-- **"Undetected"** means the engine analyzed the file and found nothing.
-- **"Unable to process file type"** (BitDefenderFalx, SecureAge, Trapmine, Arctic Wolf, Palo Alto Networks, Symantec Mobile Insight) and **"Timeout"** (Sangfor) are not detections: those engines don't analyze zip files, or didn't finish in time. That's why they aren't counted in the 66.
+  Neither one names a malware family. They mean "a statistical model finds this file unusual". These models flag almost any installer that is **new**, **unsigned** and **carries a compressed program inside**, and that describes every Paster installer until it's code-signed.- **"Unable to process file type"** (Avast-Mobile, BitDefenderFalx, Symantec Mobile Insight, Trustlook): these are mobile/Android engines that don't analyze Windows programs. They aren't detections.
+
+**The app itself** (a zip of the program files, without the installer) scored **0 of 66** in a [previous scan](https://www.virustotal.com/gui/file/9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07). That zip is from a build from December 14, 2026, not from 1.4.0:
+
+<p align="center">
+  <a href="https://www.virustotal.com/gui/file/9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07">
+    <img src="docs/images/virustotal-app-zip.png" width="480" alt="VirusTotal: 0 of 66 engines flag the Paster app files">
+  </a>
+</p>
+
+Each version is a different file, so you can always check yours. See [Verify your download](#verify-your-download).
 
 ### Why Windows Defender deleted an earlier version
 
