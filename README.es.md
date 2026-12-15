@@ -1,0 +1,349 @@
+<p align="center"><img src="PASTER/Assets/icon512.png" width="110" alt="Logo de Paster"></p>
+
+<h1 align="center">Paster</h1>
+
+<p align="center">
+  <b>Asistente de escritura con IA para Windows.</b><br>
+  Selecciona texto en cualquier programa, pulsa un atajo y la IA lo corrige, reescribe o traduce ahí mismo.<br>
+  O pulsa otro atajo y dicta con tu voz.
+</p>
+
+<p align="center">
+  <a href="https://github.com/dotcom350/Paster/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/dotcom350/Paster?label=descargar&style=for-the-badge"></a>
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge">
+  <a href="#análisis-de-virustotal"><img alt="VirusTotal 0/66" src="https://img.shields.io/badge/VirusTotal-0%2F66-2ea44f?style=for-the-badge"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <b>Español</b></p>
+
+---
+
+## Contenido
+
+1. [Qué hace Paster](#qué-hace-paster)
+2. [Instalación](#instalación)
+3. [Cómo se usa](#cómo-se-usa)
+4. [Dictado por voz](#dictado-por-voz)
+5. [Proveedores de IA](#proveedores-de-ia)
+6. [Configuración](#configuración)
+7. [Actualizaciones](#actualizaciones)
+8. [Seguridad y privacidad](#seguridad-y-privacidad)
+9. [Antivirus y VirusTotal](#antivirus-y-virustotal)
+10. [Desinstalar](#desinstalar)
+11. [Solución de problemas](#solución-de-problemas)
+12. [Para desarrolladores](#para-desarrolladores)
+13. [Créditos](#créditos)
+
+---
+
+## Qué hace Paster
+
+| | |
+|---|---|
+| ✍️ **Funciona en cualquier programa** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, el navegador… El resultado sustituye tu selección. |
+| ⚡ **13 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, corregir código. |
+| 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
+| 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
+| 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |
+| 🔒 **Privado** | Tu texto va solo a la IA que eliges y solo cuando lo pides. Sin cuenta, sin telemetría, sin servidor de Paster. |
+| 🔄 **Actualizaciones automáticas** | Te avisa cuando hay una versión nueva, o la instala sola si lo prefieres. |
+| 🌍 **6 idiomas** | Español, English, Português, Français, Deutsch, Italiano. Sigue el idioma de Windows. |
+
+## Instalación
+
+1. Descarga **`PasterSetup-x.y.z.exe`** de [la última versión](https://github.com/dotcom350/Paster/releases/latest).
+2. Ejecútalo y pulsa **Instalar**.
+
+- **No necesita permisos de administrador.** Se instala solo para tu usuario, en `%LOCALAPPDATA%\Programs\Paster`.
+- **Requisitos:** Windows 10 u 11 de 64 bits.
+- **.NET 10:** si a tu PC le falta el *Desktop Runtime*, el instalador descarga una copia privada desde los servidores oficiales de Microsoft (unos 75 MB, solo la primera vez). La guarda dentro de la carpeta de Paster y no toca nada más del sistema.
+- **Opciones:** acceso directo en el escritorio e inicio con Windows.
+
+> **¿Aparece "Windows protegió su PC"?** Paster aún no está firmado digitalmente (ver [Antivirus y VirusTotal](#antivirus-y-virustotal)), así que SmartScreen puede avisar de un editor desconocido.
+> - Para instalarlo, pulsa **Más información → Ejecutar de todas formas**.
+> - Si prefieres comprobar el archivo antes, mira [Verificar tu descarga](#verificar-tu-descarga).
+
+## Cómo se usa
+
+1. **Selecciona texto** en cualquier programa.
+2. Pulsa **`Ctrl+Alt+Espacio`** o haz clic en el botón flotante de Paster.
+3. Elige una acción, o escribe tu propia instrucción ("que suene como un pirata").
+4. Paster muestra el resultado. Pulsa **Enter** para sustituir tu selección, o cópialo.
+
+Si no hay nada seleccionado, Paster funciona como un cuadro de instrucciones rápido: escribe lo que quieres y la respuesta se pega donde está el cursor.
+
+**Atajos por defecto** (todos se pueden cambiar en la Configuración):
+
+| Atajo | Acción |
+|---|---|
+| `Ctrl+Alt+Espacio` | Abrir Paster con el texto seleccionado |
+| `Ctrl+Alt+G` | Corregir ortografía y gramática directamente |
+| `Ctrl+Alt+E` | Traducir al inglés directamente |
+| `Ctrl+Alt+D` | Empezar / terminar el dictado |
+
+El atajo principal también puede ser **Ctrl dos veces**, `F8`, `Ctrl+Espacio` o la combinación que tú grabes.
+
+## Dictado por voz
+
+1. Pon el cursor donde quieras escribir.
+2. Pulsa **`Ctrl+Alt+D`** y habla. Un micrófono animado reacciona a tu voz mientras escucha.
+3. Pulsa **`Ctrl+Alt+D`** otra vez, o **Listo**.
+4. Elige entre:
+   - **Insertar**
+   - **Mejorar**: la IA pone puntuación y quita muletillas
+   - **Copiar**
+   - **Grabar de nuevo**
+
+También puedes dictar una instrucción: haz clic en el micrófono junto al cuadro de texto de la ventana de Paster.
+
+En **Configuración → Dictado** puedes:
+- Elegir el micrófono y **probarlo en vivo**.
+- Fijar el idioma en que hablas, o dejarlo en automático.
+- Insertar el texto directamente, sin revisión.
+- Mejorarlo siempre con tu propia instrucción.
+
+**Motores de transcripción:**
+
+| Motor | Qué necesitas | Notas |
+|---|---|---|
+| **ChatGPT** (por defecto si has iniciado sesión) | Tu sesión de ChatGPT Plus/Pro | Usa el mismo servicio que la app Codex de OpenAI. **No es una API pública oficial** y podría dejar de funcionar. |
+| **API de OpenAI** | Una clave de API de OpenAI | API oficial. Modelos `gpt-4o-transcribe` (por defecto), `gpt-4o-mini-transcribe` y `whisper-1`. Se paga por minuto de audio. |
+
+**Sobre la grabación:** el audio se graba en memoria y se envía una sola vez, al terminar. Cada grabación dura como máximo 10 minutos y nunca se guarda en el disco.
+
+## Proveedores de IA
+
+Se eligen en **Configuración → IA**:
+
+| Proveedor | Qué necesitas |
+|---|---|
+| **ChatGPT** | Iniciar sesión con tu cuenta ChatGPT Plus/Pro. Sin clave API y sin coste extra. |
+| **OpenAI** | Clave API, pago por uso |
+| **Claude** (Anthropic) | Clave API |
+| **OpenRouter** | Una sola clave para cientos de modelos |
+| **Ollama** | Modelos locales en tu PC. Funciona sin internet: tu texto nunca sale del equipo. |
+| **Personalizado** | Cualquier servicio compatible con OpenAI (LM Studio, Groq, Azure…) |
+
+## Configuración
+
+**Cómo abrirla:**
+- Clic en el icono de Paster en la bandeja del sistema, o clic derecho → **Configuración**.
+- Abrir Paster otra vez desde el menú Inicio.
+
+| Página | Qué contiene |
+|---|---|
+| **IA** | Proveedor, modelo, clave API, nivel de razonamiento |
+| **Acciones** | Editar, ordenar o crear acciones y sus atajos |
+| **Dictado** | Atajo, motor, micrófono, idioma, qué hacer después de dictar |
+| **General** | Atajo principal, idioma, tema (claro/oscuro/sistema), botón flotante, inicio con Windows, actualizaciones |
+| **Acerca de** | Versión e información de privacidad |
+
+## Actualizaciones
+
+Paster consulta las [versiones de este repositorio](https://github.com/dotcom350/Paster/releases) poco después de arrancar y luego cada 6 horas. Cómo actúa se elige en **Configuración → General → Actualizaciones**:
+
+- **Preguntarme** (por defecto): muestra un aviso y una ventana con las novedades. Puedes actualizar ahora, más tarde u omitir esa versión.
+- **Instalar solas**: descarga en segundo plano e instala cuando no estás usando Paster.
+- **Desactivadas**: no comprueba nunca.
+
+Antes de instalar, Paster verifica el SHA-256 de la descarga. Tu configuración se conserva.
+
+---
+
+## Seguridad y privacidad
+
+### Qué envía Paster y adónde
+
+Paster **no tiene servidor propio, ni cuenta, ni telemetría**. Solo se conecta a:
+
+| Cuándo | Adónde | Qué se envía |
+|---|---|---|
+| Ejecutas una acción | El proveedor de IA **que elegiste**: `chatgpt.com`, `api.openai.com`, `api.anthropic.com`, `openrouter.ai`, tu servicio propio o `localhost` (Ollama) | El texto seleccionado y la instrucción |
+| Dictas | `chatgpt.com` o `api.openai.com`, según el motor | La grabación de audio |
+| Inicias sesión con ChatGPT | `auth.openai.com`, en tu navegador. Paster recibe el resultado en `http://localhost:1455` solo durante el inicio de sesión. | Inicio de sesión OAuth estándar. Paster nunca ve tu contraseña. |
+| Busca actualizaciones | `api.github.com` y `github.com` | Nada personal: una consulta normal de la última versión |
+| Instalación, solo si falta .NET 10 | `aka.ms` y servidores de Microsoft | Nada: solo descarga el runtime oficial |
+
+No envía nada en segundo plano. Con **Ollama**, tu texto no sale nunca de tu PC.
+
+### Qué guarda Paster en tu PC
+
+| Archivo | Contenido |
+|---|---|
+| `%APPDATA%\Paster\config.json` | Tu configuración. Las claves API y la sesión de ChatGPT van **cifradas con DPAPI de Windows**: solo tu usuario de Windows, en este PC, puede descifrarlas. |
+| `%APPDATA%\Paster\paster.log` | Errores y eventos (arranque, actualización descargada…). **Nunca** contiene tu texto, tu audio ni tus claves. Máximo 512 KB. |
+
+Paster no guarda historial de tus textos ni de tus grabaciones.
+
+### Qué hace con el teclado y el portapapeles, y por qué
+
+Algunas cosas que Paster necesita hacer se parecen a lo que hace el malware. Esto es exactamente lo que hace:
+
+| Qué | Para qué | Límites |
+|---|---|---|
+| Atajos globales (`RegisterHotKey`) | Abrir Paster desde cualquier programa | Solo recibe los atajos que configuraste. |
+| Detectar "Ctrl dos veces" (Raw Input) | Atajo principal opcional | Solo se activa si eliges ese atajo. Solo mira la tecla **Ctrl** e ignora todas las demás. **No usa ganchos de teclado.** |
+| Simular `Ctrl+C` / `Ctrl+V` | Copiar tu selección y pegar el resultado | Solo cuando lanzas una acción. |
+| Leer y escribir el portapapeles | Lo mismo | **Tu portapapeles se restaura** justo después. |
+| Micrófono | Dictado | Solo mientras se ve la animación del micrófono. |
+| Inicio con Windows | Opcional | Una entrada normal en `HKCU\…\Run`. Se desactiva en la Configuración. |
+
+Paster nunca pide permisos de administrador (su manifiesto es `asInvoker`).
+
+### Actualizaciones e instalador
+
+- **Origen:** las actualizaciones solo se descargan por HTTPS desde las versiones publicadas de este repositorio en GitHub.
+- **Comprobación SHA-256:** se hace antes de ejecutar nada.
+  - Protege frente a descargas dañadas o alteradas.
+  - No sustituye a una firma digital, que además demostraría quién publicó el archivo.
+- **Origen público del instalador:** cada versión la compila [GitHub Actions](.github/workflows/release.yml) a partir del código público. Cualquiera puede ver cómo se hizo cada instalador.
+
+### Verificar tu descarga
+
+Cada versión incluye el archivo `PasterSetup-x.y.z.exe.sha256`. Para comprobarlo:
+
+1. Calcula el hash de tu descarga:
+   ```powershell
+   Get-FileHash .\PasterSetup-1.4.0.exe -Algorithm SHA256
+   ```
+2. Compáralo con el contenido del archivo `.sha256`: deben coincidir.
+3. Si quieres, busca ese hash en [virustotal.com](https://www.virustotal.com) o sube allí el archivo.
+
+### Informar de una vulnerabilidad
+
+Por favor, no abras un *issue* público. Usa **[Report a vulnerability](https://github.com/dotcom350/Paster/security/advisories/new)**, el aviso privado de GitHub. Los detalles están en [SECURITY.md](SECURITY.md).
+
+---
+
+## Antivirus y VirusTotal
+
+### Análisis de VirusTotal
+
+<p align="center">
+  <a href="https://www.virustotal.com/gui/file/9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07">
+    <img src="docs/images/virustotal-scan.png" width="760" alt="VirusTotal: 0 de 66 antivirus detectaron Paster como malicioso">
+  </a>
+</p>
+
+**Resultado: 0 de 66 antivirus detectaron algo.** Entre ellos están Microsoft, Kaspersky, BitDefender, ESET, Avast, Malwarebytes, Sophos, CrowdStrike y Google.
+
+Cómo leer la captura:
+
+- **Qué se analizó:** `PASTER.zip` (2,66 MB), un zip del programa Paster compilado el 14 de diciembre de 2026.
+  - Su SHA-256 es `9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07`.
+  - Pulsa la imagen para abrir el [informe completo](https://www.virustotal.com/gui/file/9d8c08d1a5c16521c1cc00205e7a4822e26144e01541626845e96abd374a1b07).
+  - **No** es el instalador 1.4.0. Cada versión produce un archivo distinto, así que hay que comprobar el resultado de cada una por separado (ver [Verificar tu descarga](#verificar-tu-descarga)).
+- **"Undetected"** significa que el motor analizó el archivo y no encontró nada.
+- **"Unable to process file type"** y **"Timeout"** no son detecciones. Esos motores no analizan archivos zip o no terminaron a tiempo, y por eso no cuentan entre los 66:
+  - "Unable to process file type": BitDefenderFalx, SecureAge, Trapmine, Arctic Wolf, Palo Alto Networks y Symantec Mobile Insight.
+  - "Timeout": Sangfor.
+
+### Por qué Windows Defender borró una versión anterior
+
+VirusTotal analiza el archivo. En cambio, Defender en tu PC también vigila **lo que hace el programa** y **cuánta gente lo conoce**.
+
+Una versión anterior de Paster fue bloqueada por las heurísticas de Defender, con detecciones genéricas como `Trojan:Win32/Wacatac`. Fue un **falso positivo**, causado por tres cosas a la vez:
+
+1. **Comportamiento:** atajos globales, un gancho de teclado, simular `Ctrl+C/V`, usar el portapapeles y enviar texto a internet. Es lo mismo que hace un *keylogger*.
+2. **Sin firma:** el archivo no está firmado digitalmente, así que Windows no sabe quién lo publica.
+3. **Sin reputación:** es un archivo nuevo que poca gente ha descargado.
+
+### Qué cambió en la versión 1.4 para evitarlo
+
+- **Sin gancho de teclado.** El "Ctrl dos veces" usaba `SetWindowsHookEx(WH_KEYBOARD_LL)`, la API típica de los keyloggers. Ahora usa Raw Input, que solo recibe avisos, no puede bloquear ni cambiar teclas y solo mira Ctrl.
+- **Metadatos completos** en el `.exe`: producto, editor, versión, descripción y copyright.
+- **Manifiesto explícito** (`asInvoker`): nunca pide elevación.
+- **Sin empaquetado, compresión ni ofuscación.** Los ejecutables empaquetados puntúan peor en los antivirus.
+- **Instalación por usuario como es debido:** carpeta estándar, entrada en *Aplicaciones instaladas* y desinstalador. No es un `.exe` suelto en Descargas.
+- **Accesos directos** creados con la API del Shell de Windows, no con scripts (`WScript.Shell`).
+
+**Lo que falta:** lo que más ayuda es una **firma digital (Authenticode)**, y todavía no la tiene. La compilación ya firma todo automáticamente en cuanto se configura un certificado. Los detalles están en [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
+
+### Si tu antivirus marca Paster
+
+1. Comprueba que lo descargaste de [la página oficial de versiones](https://github.com/dotcom350/Paster/releases) y [verifica el SHA-256](#verificar-tu-descarga).
+2. Infórmalo como falso positivo. Para Defender: <https://www.microsoft.com/wdsi/filesubmission>.
+3. Abre un [*issue*](https://github.com/dotcom350/Paster/issues) con el nombre del antivirus y de la detección, para que también se pueda reportar desde aquí.
+
+---
+
+## Desinstalar
+
+Hay dos formas:
+- **Configuración de Windows → Aplicaciones → Aplicaciones instaladas → Paster → Desinstalar**.
+- Ejecutar `Uninstall.exe` en la carpeta de instalación.
+
+El desinstalador:
+- Pregunta si quieres borrar también tu configuración (`%APPDATA%\Paster`).
+- Quita los accesos directos, el inicio con Windows y la carpeta del programa.
+
+## Solución de problemas
+
+| Problema | Solución |
+|---|---|
+| El atajo no hace nada | Puede que otro programa lo use. Elige otro en **Configuración → General**. |
+| "No se pudo abrir el puerto 1455" al iniciar sesión en ChatGPT | Cierra cualquier `codex login` abierto y vuelve a intentarlo. |
+| Falla el dictado con ChatGPT | Ese servicio no es oficial. Añade una clave de OpenAI en **Configuración → Dictado** o cambia el motor a "OpenAI". |
+| No pega en un programa abierto como administrador | Windows no deja que un programa normal escriba en uno elevado. Usa **Copiar**. |
+| Otra cosa | Revisa `%APPDATA%\Paster\paster.log` y abre un [*issue*](https://github.com/dotcom350/Paster/issues). |
+
+---
+
+## Para desarrolladores
+
+### Estructura del repositorio
+
+| Ruta | Contenido |
+|---|---|
+| `PASTER/` | La aplicación (WinForms, .NET 10) |
+| `PASTER/Lang/` | Traducciones (pt, fr, de, it), con el texto en inglés como clave. El inglés y el español están en el código. |
+| `installer/Paster.Setup/` | Instalador y desinstalador animados (.NET Framework 4.8, incluido en Windows) |
+| `build/build.ps1` | Compila todo en `artifacts/PasterSetup-<versión>.exe`, junto con su `.sha256` |
+| `build/check-translations.ps1` | Lista los textos que faltan en las traducciones |
+| `.github/workflows/` | CI en cada push; publicación al subir una etiqueta `v*` |
+| `docs/` | Guías de [publicación](docs/RELEASING.md) y [antivirus](docs/ANTIVIRUS.md), e imágenes |
+
+### Compilar
+
+Requisitos: Windows 10/11 y el [SDK de .NET 10](https://dotnet.microsoft.com/download).
+
+```powershell
+./build/build.ps1                                        # versión de Directory.Build.props
+./build/build.ps1 -Version 1.4.1                         # otra versión
+$env:PASTER_SIGN_CERT = "C:\ruta\cert.pfx"; ./build/build.ps1   # compilación firmada
+```
+
+Para ver las ventanas sin instalar (sin icono en la bandeja ni atajos):
+
+```powershell
+Paster.exe --demo-settings 2        # página de configuración: 0 IA, 1 Acciones, 2 Dictado, 3 General, 4 Acerca de
+Paster.exe --demo-dictation         # ventana de dictado
+Paster.exe --demo-update            # ventana de actualización
+PasterSetup.exe /preview=done       # páginas del instalador: working | done | error
+```
+
+### Publicar una versión
+
+1. Anota los cambios en [CHANGELOG.md](CHANGELOG.md).
+2. Sube `<Version>` en [Directory.Build.props](Directory.Build.props).
+3. Haz commit, crea la etiqueta y súbela:
+   ```powershell
+   git tag v1.4.1; git push origin main v1.4.1
+   ```
+4. GitHub Actions compila el instalador y publica la versión. Las copias instaladas la verán en menos de 6 horas.
+
+Hay más detalles en [docs/RELEASING.md](docs/RELEASING.md).
+
+### Traducir
+
+1. Añade `PASTER/Lang/<código>.json`; puedes copiar uno existente como base.
+2. Registra el código en `L.Supported`.
+3. Ejecuta `./build/check-translations.ps1`.
+
+## Créditos
+
+- **Iconos:** [Reicon](https://reicon.dev) (MIT).
+- **Logos de proveedores:** [Simple Icons](https://simpleicons.org) (CC0).
+- **Captura de audio:** [NAudio](https://github.com/naudio/NAudio) (MIT).
+
+Hecho con ♥ por David Rumbaut Torres.
