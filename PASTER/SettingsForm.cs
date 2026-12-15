@@ -500,7 +500,11 @@ class SettingsForm : Form
         key.Caption(L.T("Or record your own: click the box and press the keys (F1–F12 work alone)", "O graba el tuyo: haz clic en la casilla y pulsa las teclas (F1–F12 sirven solas)"));
         var hk = key.Add(new HotkeyBox(cfg.MainHotkey == HotkeyText.DoubleCtrl ? "" : cfg.MainHotkey), Ui.S(40), Ui.S(12), 0, Ui.S(300));
         hk.Changed += h => { if (h != "") { cfg.MainHotkey = h; BeginInvoke(() => ShowPage(PageGeneral)); } };
-        key.Add(Ui.Lbl(L.T("Current shortcut: ", "Atajo actual: ") + HotkeyText.Display(cfg.MainHotkey), Ui.Semi(10f), Ui.AccentFg), Ui.S(22), 0);
+        key.Add(Ui.Lbl(L.T("Current shortcut: ", "Atajo actual: ") + HotkeyText.Display(cfg.MainHotkey), Ui.Semi(10f), Ui.AccentFg), Ui.S(22), Ui.S(12));
+        var tSilent = key.Add(new Toggle(L.T("Fix instantly, without showing anything", "Corregir al instante, sin mostrar nada"),
+            L.T("Corrects and replaces the selected text by itself. Nothing selected: the menu opens.",
+                "Corrige y reemplaza solo el texto seleccionado. Sin selección: se abre el menú."), cfg.MainSilentFix), Ui.S(52), 0);
+        tSilent.CheckedChanged += () => cfg.MainSilentFix = tSilent.Checked;
         AddCard(key);
 
         var beh = new Card(CW);
@@ -512,14 +516,14 @@ class SettingsForm : Form
         tStart.CheckedChanged += () => Startup.Set(tStart.Checked);
         tAuto.CheckedChanged += () => cfg.AutoReplace = tAuto.Checked;
         AddCard(beh);
-
-        BuildUpdatesCard();
     }
 
     // ------------------------------------------------------------ About page
     void BuildAbout()
     {
         Title(L.T("About", "Acerca de"), L.F("Paster {0} · AI writing assistant for Windows", "Paster {0} · Asistente de escritura con IA para Windows", AppInfo.VersionText));
+
+        BuildUpdatesCard();
 
         // The story
         var story = new Card(CW);
@@ -528,8 +532,8 @@ class SettingsForm : Form
         AddPara(story, L.T(
             "Hi! I'm David. I answer support tickets at work every day, and I was tired of copying each reply into ChatGPT and pasting it back. So I made Paster: select the text, press a key, done. Now I answer tickets faster, and I hope it helps you too.",
             "¡Hola! Soy David. Respondo tickets de soporte en mi trabajo todos los días y me cansé de copiar cada respuesta a ChatGPT y volver a pegarla. Así que creé Paster: seleccionas el texto, pulsas una tecla y listo. Ahora respondo los tickets más rápido, y espero que a ti también te ayude."),
-            sw, Ui.F(10f), Ui.Text, Ui.S(18));
-        story.Add(new CreatorView(), Ui.S(64), 0);
+            sw, Ui.F(10f), Ui.Text, Ui.S(12));
+        story.Add(new MadeWith(), Ui.S(26), 0);
         AddCard(story);
 
         // Why Paster
@@ -597,11 +601,14 @@ class SettingsForm : Form
         AddCard(c);
 
         var dev = new Card(CW);
-        dev.Heading(L.T("Developer", "Desarrollador"), L.T("Portfolio and other projects by the developer.", "Portafolio y otros proyectos del desarrollador."));
+        dev.Heading(L.T("Developer", "Desarrollador"), L.T("Paster is open source. Portfolio and other projects by the developer.", "Paster es de código abierto. Portafolio y otros proyectos del desarrollador."));
         var web = new FlatBtn("1link.fit/portfolio", FlatBtn.Kinds.Primary, Ui.GLanguage);
         web.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://1link.fit/portfolio") { UseShellExecute = true });
-        dev.Add(new MadeWith(), Ui.S(26), Ui.S(12));
-        dev.Add(Ui.Row(Ui.Surface, web), Ui.S(36), 0);
+        var repoUrl = "https://github.com/" + (Updater.Available ? AppInfo.UpdateRepository : "dotcom350/Paster");
+        var repo = new FlatBtn(L.T("Source code on GitHub", "Código fuente en GitHub"), FlatBtn.Kinds.Secondary, Ui.GCode) { Margin = new Padding(Ui.S(8), 0, 0, 0) };
+        repo.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(repoUrl) { UseShellExecute = true });
+        dev.Add(Ui.Row(Ui.Surface, web, repo), Ui.S(36), Ui.S(8));
+        dev.Add(Ui.Lbl(repoUrl.Replace("https://", ""), Ui.F(9f), Ui.Muted), Ui.S(20), 0);
         AddCard(dev);
 
         var cr = new Card(CW);
@@ -742,7 +749,7 @@ class SettingsForm : Form
         testRec?.Dispose(); testRec = null;
     }
 
-    // ------------------------------------------------------------ Updates card (General page)
+    // ------------------------------------------------------------ Updates card (About page)
     void BuildUpdatesCard()
     {
         var up = new Card(CW);
@@ -751,6 +758,11 @@ class SettingsForm : Form
         var seg = up.Add(new Segmented(new[] { L.T("Install automatically", "Instalar solas"), L.T("Ask me first", "Preguntarme antes"), L.T("Off", "Desactivadas") },
             Math.Max(0, Array.IndexOf(modes, cfg.UpdateMode))), Ui.S(36), Ui.S(14), 0, Ui.S(520));
         seg.Changed += () => { cfg.UpdateMode = modes[seg.Selected]; cfg.Save(); };
+        up.Caption(L.T("Check for new versions", "Buscar versiones nuevas"));
+        int[] hours = AppConfig.UpdateIntervals;
+        var segEvery = up.Add(new Segmented(new[] { L.T("Every hour", "Cada hora"), L.T("Every 6 hours", "Cada 6 horas"), L.T("Every 12 hours", "Cada 12 horas"), L.T("Once a day", "Una vez al día") },
+            Math.Max(0, Array.IndexOf(hours, cfg.UpdateCheckHours))), Ui.S(36), Ui.S(14), 0, Ui.S(520));
+        segEvery.Changed += () => { cfg.UpdateCheckHours = hours[segEvery.Selected]; cfg.Save(); };
         var check = new FlatBtn(PendingUpdate != null ? L.F("Update to {0}", "Actualizar a {0}", PendingUpdate.Version.ToString(3)) : L.T("Check for updates", "Buscar actualizaciones"),
             PendingUpdate != null ? FlatBtn.Kinds.Primary : FlatBtn.Kinds.Secondary, "update");
         var result = Ui.Lbl(Updater.Available ? "" : L.T("Updates are not configured in this build.", "Las actualizaciones no están configuradas en esta compilación."), Ui.F(9f), Ui.Muted);
@@ -911,7 +923,7 @@ class Steps : Painted
     }
 }
 
-/// <summary>"Made with ♥ by David Rumbaut Torres" with a red heart.</summary>
+/// <summary>"Made with ♥ by David RT" with a red heart.</summary>
 class MadeWith : Painted
 {
     protected override void OnPaint(PaintEventArgs e)
@@ -919,7 +931,7 @@ class MadeWith : Painted
         var g = e.Graphics;
         var f = Ui.Semi(10.5f);
         const TextFormatFlags fl = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.Left;
-        string a = L.T("Made with ", "Creado con "), heart = "♥", b = L.T(" by ", " por "), name = "David Rumbaut Torres";
+        string a = L.T("Made with ", "Creado con "), heart = "♥", b = L.T(" by ", " por "), name = "David RT";
         int x = 0;
         void Part(string t, Font font, Color c)
         {
@@ -978,24 +990,5 @@ class GuideSteps : Painted
             TextRenderer.DrawText(g, items[i].Body, Ui.F(9f), new Rectangle(Indent, y + Ui.S(5) + t, tw, b), Ui.Muted, Wrap);
             y += h + Gap;
         }
-    }
-}
-
-/// <summary>Small profile of the creator: initials avatar, name and a one-line description.</summary>
-class CreatorView : Painted
-{
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        int d = Ui.S(52);
-        var av = new Rectangle(0, (Height - d) / 2, d, d);
-        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(av, Ui.AccentHover, Ui.Accent, 90f)) g.FillEllipse(b, av);
-        Ui.DrawCentered(g, "DR", 12f, Color.White, av);
-        int x = av.Right + Ui.S(16), tw = Width - x;
-        TextRenderer.DrawText(g, "David Rumbaut Torres", Ui.Semi(11f), new Rectangle(x, av.Y + Ui.S(2), tw, Ui.S(24)), Ui.Text, TextFormatFlags.Left | TextFormatFlags.NoPrefix);
-        TextRenderer.DrawText(g, L.T("Creator of Paster · Support specialist and developer",
-                                     "Creador de Paster · Especialista de soporte y desarrollador"),
-            Ui.F(9f), new Rectangle(x, av.Y + Ui.S(26), tw, Ui.S(40)), Ui.Muted, TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
     }
 }

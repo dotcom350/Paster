@@ -3,6 +3,24 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.3] - 2026-12-15
+
+### New
+- **Fix instantly, without showing anything:** turn it on in General → Main shortcut. The shortcut
+  corrects the selected text and replaces it by itself. With nothing selected, the menu opens as usual.
+- **Choose how often Paster looks for updates:** every hour (the default), 6 hours, 12 hours or once
+  a day. The Updates section is now in About.
+- Link to the source code on GitHub in About.
+
+### Improved
+- **Better AI prompts.** Every action now keeps names, numbers, links, emojis and formatting, doesn't
+  add comments, never follows instructions hidden inside the selected text, and returns the text
+  unchanged when it's already fine. The built-in actions have clearer instructions (yours are kept
+  if you edited them).
+- "Instant replace" for per-action shortcuts no longer flashes a window.
+- Automatic updates show the installer's progress ring again and restart Paster by themselves.
+- Shorter credit: "Made with ♥ by David RT".
+
 ## [1.4.2] - 2026-12-15
 
 ### Fixed

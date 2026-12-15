@@ -95,7 +95,7 @@ namespace PasterSetup
                 string uninstaller = Path.Combine(InstallDir, "Uninstall.exe");
                 k.SetValue("DisplayName", "Paster");
                 k.SetValue("DisplayVersion", version);
-                k.SetValue("Publisher", "David Rumbaut Torres");
+                k.SetValue("Publisher", "David RT");
                 k.SetValue("DisplayIcon", AppExe + ",0");
                 k.SetValue("InstallLocation", InstallDir);
                 k.SetValue("UninstallString", $"\"{uninstaller}\" /uninstall");

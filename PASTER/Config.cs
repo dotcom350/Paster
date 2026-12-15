@@ -72,6 +72,11 @@ public class AppConfig
     public string UpdateMode { get; set; } = "notify";
     public string SkippedVersion { get; set; } = "";
     public DateTime LastUpdateCheckUtc { get; set; }
+    /// <summary>How often to look for updates, in hours (one of UpdateIntervals).</summary>
+    public int UpdateCheckHours { get; set; } = 1;
+    public static readonly int[] UpdateIntervals = { 1, 6, 12, 24 };
+    /// <summary>The main shortcut fixes the selected text and replaces it right away, without showing anything.</summary>
+    public bool MainSilentFix { get; set; } = false;
 
     const int CurrentVersion = 2;
 
@@ -140,6 +145,50 @@ public class AppConfig
     static readonly Def[] Defs =
     {
         new("fix", "Fix spelling & grammar", "Corregir ortografía y gramática",
+            "Fix spelling, grammar, punctuation and capitalization. Change only what is wrong: keep the wording, meaning, tone, format and language.",
+            "Corrige la ortografía, la gramática, la puntuación y las mayúsculas. Cambia solo lo que esté mal: mantén las palabras, el significado, el tono, el formato y el idioma.", "Ctrl+Alt+G"),
+        new("rephrase", "Rephrase", "Reformular",
+            "Rephrase the text so it reads clearly and naturally, with better flow. Keep the meaning, tone, approximate length and language.",
+            "Reformula el texto para que se lea claro y natural, con mejor fluidez. Mantén el significado, el tono, la extensión aproximada y el idioma."),
+        new("professional", "Make it professional", "Más profesional",
+            "Rewrite the text in a clear, polite and professional tone suitable for work. Keep every fact and the language; remove slang and filler.",
+            "Reescribe el texto con un tono claro, cortés y profesional, adecuado para el trabajo. Mantén todos los datos y el idioma; quita la jerga y el relleno."),
+        new("friendly", "Make it friendly", "Más amigable",
+            "Rewrite the text in a warm, friendly and approachable tone, as if talking to someone you like. Keep the meaning and the language.",
+            "Reescribe el texto con un tono cálido, amigable y cercano, como si hablaras con alguien que aprecias. Mantén el significado y el idioma."),
+        new("persuasive", "Make it persuasive", "Más persuasivo",
+            "Rewrite the text to be more persuasive: lead with the benefit, be confident and specific, and end with a clear call to action. Do not invent facts; keep the language.",
+            "Reescribe el texto para que sea más persuasivo: empieza por el beneficio, sé seguro y concreto, y termina con una llamada a la acción clara. No inventes datos; mantén el idioma."),
+        new("shorter", "Make it shorter", "Más corto",
+            "Make the text noticeably shorter (about half) and more direct. Keep the key points, facts, tone and language.",
+            "Haz el texto bastante más corto (aproximadamente la mitad) y más directo. Mantén las ideas clave, los datos, el tono y el idioma."),
+        new("longer", "Make it longer", "Más largo",
+            "Expand the text with useful detail, examples or context so it is more complete. Keep the tone and the language; do not invent facts, names or numbers.",
+            "Amplía el texto con detalles, ejemplos o contexto útiles para que quede más completo. Mantén el tono y el idioma; no inventes datos, nombres ni cifras."),
+        new("simplify", "Simplify", "Simplificar",
+            "Simplify the text so anyone can understand it: short sentences, everyday words, no jargon. Keep the meaning and the language.",
+            "Simplifica el texto para que cualquiera lo entienda: frases cortas, palabras cotidianas y sin tecnicismos. Mantén el significado y el idioma."),
+        new("summary", "Summarize as bullets", "Resumir en viñetas",
+            "Summarize the text as a short bullet list ('- ' bullets) with only the key points, one idea per bullet, in the same language.",
+            "Resume el texto en una lista breve de viñetas (usa '- ') solo con las ideas clave, una idea por viñeta, en el mismo idioma."),
+        new("to-en", "Translate to English", "Traducir al inglés",
+            "Translate the text into natural, fluent English (not word for word). Keep the tone, format, names and links.",
+            "Traduce el texto a un inglés natural y fluido (no palabra por palabra). Mantén el tono, el formato, los nombres y los enlaces.", "Ctrl+Alt+E"),
+        new("to-es", "Translate to Spanish", "Traducir al español",
+            "Translate the text into natural, fluent Spanish (not word for word). Keep the tone, format, names and links.",
+            "Traduce el texto a un español natural y fluido (no palabra por palabra). Mantén el tono, el formato, los nombres y los enlaces."),
+        new("reply", "Reply to this message", "Responder a este mensaje",
+            "Write a reply to this message, ready to send, in the same language and a matching tone. Answer every question or request in it. Write only the reply; use [placeholders] for details you don't know.",
+            "Escribe una respuesta a este mensaje, lista para enviar, en el mismo idioma y con un tono acorde. Responde a cada pregunta o petición que contenga. Escribe solo la respuesta; usa [marcadores] para los datos que no sepas."),
+        new("code", "Fix code", "Corregir código",
+            "Fix the bugs and errors in this code with minimal changes, keeping its style, language and comments. Return only the complete corrected code, without markdown fences or explanations.",
+            "Corrige los fallos y errores de este código con los cambios mínimos, manteniendo su estilo, lenguaje y comentarios. Devuelve solo el código completo corregido, sin bloques markdown ni explicaciones."),
+    };
+
+    /// <summary>Instructions of the built-in actions before 1.4.3: users who never edited them get the new ones.</summary>
+    static readonly Def[] OldDefs =
+    {
+        new("fix", "Fix spelling & grammar", "Corregir ortografía y gramática",
             "Fix all spelling, grammar and punctuation mistakes. Do not change the meaning, tone or language.",
             "Corrige todos los errores de ortografía, gramática y puntuación. No cambies el significado, el tono ni el idioma.", "Ctrl+Alt+G"),
         new("rephrase", "Rephrase", "Reformular",
@@ -191,7 +240,9 @@ public class AppConfig
             if (d == null) continue;
             p.BuiltIn = d.Id;
             if (L.Variants(d.En, d.Es).Contains(p.Name)) p.Name = L.T(d.En, d.Es);
-            if (L.Variants(d.IEn, d.IEs).Contains(p.Instruction)) p.Instruction = L.T(d.IEn, d.IEs);
+            if (L.Variants(d.IEn, d.IEs).Contains(p.Instruction)
+                || OldDefs.FirstOrDefault(o => o.Id == d.Id) is { } old && L.Variants(old.IEn, old.IEs).Contains(p.Instruction))
+                p.Instruction = L.T(d.IEn, d.IEs);
         }
         // the improve instruction follows the language too, unless it was customised
         if (L.Variants(DefaultImproveInstructionEn, DefaultImproveInstructionEs).Contains(Dictation.ImproveInstruction))

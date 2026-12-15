@@ -334,4 +334,4 @@ Add `PASTER/Lang/<code>.json` (copy an existing one), register the code in `L.Su
 - Icons: [Reicon](https://reicon.dev) (MIT). Provider logos: [Simple Icons](https://simpleicons.org) (CC0).
 - Audio capture: [NAudio](https://github.com/naudio/NAudio) (MIT).
 
-Made with ♥ by David Rumbaut Torres.
+Made with ♥ by David RT.

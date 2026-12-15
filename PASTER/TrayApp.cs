@@ -14,7 +14,7 @@ class TrayApp : ApplicationContext
     readonly HotkeyWindow hotkeys = new();
     readonly DoubleCtrlTap doubleCtrl = new();
     readonly SynchronizationContext ui;
-    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 30 * 60 * 1000 };
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 5 * 60 * 1000 }; // the chosen interval (1–24 h) is checked on each tick
     readonly List<RegisteredWaitHandle> waits = new();
     Widget? widget;
     ActionPopup? popup;
@@ -57,7 +57,7 @@ class TrayApp : ApplicationContext
         else Balloon(2500, L.T("Paster is running", "Paster está activo"),
             L.F("Select text and press {0} or click the floating button.", "Selecciona texto y pulsa {0} o haz clic en el botón flotante.", HotkeyText.Display(cfg.MainHotkey)), ToolTipIcon.None);
 
-        // updates: first check shortly after start, then every few hours
+        // updates: first check shortly after start, then at the interval chosen in About (every hour by default)
         updateTimer.Tick += async (_, _) => await CheckForUpdates(false);
         updateTimer.Start();
         var first = new System.Windows.Forms.Timer { Interval = 15000 };
@@ -183,6 +183,14 @@ class TrayApp : ApplicationContext
                 Balloon(2000, "Paster", L.F("Select some text first for “{0}”.", "Selecciona primero el texto para «{0}».", direct.Name), ToolTipIcon.None);
                 return;
             }
+            // silent modes: fix / run the action and replace the text without opening any window
+            var silent = direct != null && cfg.AutoReplace ? direct
+                       : direct == null && cfg.MainSilentFix && !string.IsNullOrWhiteSpace(text) ? FixAction() : null;
+            if (silent != null)
+            {
+                await RunSilent(target, text, silent);
+                return;
+            }
             popup = new ActionPopup(cfg, target, text) { AutoAcceptRequested = direct != null };
             popup.SettingsRequested += OpenSettings;
             popup.FormClosed += (s, _) => { if (popup == s) popup = null; MaybeInstallUpdate(); };
@@ -190,7 +198,36 @@ class TrayApp : ApplicationContext
             if (direct != null) popup.Run(direct.Instruction, direct.Name);
         }
         catch (Exception ex) { Log.Error("trigger", ex); Balloon(3000, "Paster", ex.Message, ToolTipIcon.Error); }
-        finally { busy = false; }
+        finally { busy = false; MaybeInstallUpdate(); }
+    }
+
+    PromptItem FixAction() =>
+        cfg.Prompts.FirstOrDefault(p => p.BuiltIn == "fix") ?? new PromptItem
+        {
+            Name = L.T("Fix spelling & grammar", "Corregir ortografía y gramática"),
+            Instruction = L.T("Fix all spelling, grammar and punctuation mistakes. Do not change the meaning, tone or language.",
+                              "Corrige todos los errores de ortografía, gramática y puntuación. No cambies el significado, el tono ni el idioma."),
+        };
+
+    /// <summary>Runs an action on the captured text and pastes the result over it, with no window. Only errors are shown.</summary>
+    async Task RunSilent(IntPtr target, string text, PromptItem action)
+    {
+        string oldTip = tray.Text;
+        string tip = "Paster: " + action.Name + "…";
+        tray.Text = tip.Length > 63 ? tip[..63] : tip;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var sb = new System.Text.StringBuilder();
+            await Ai.StreamAsync(cfg, Ai.EditSystem, Ai.BuildUser(action.Instruction, text), d => { lock (sb) sb.Append(d); }, cts.Token);
+            string result = Ai.Clean(sb.ToString());
+            if (string.IsNullOrWhiteSpace(result)) throw new Exception(L.T("The AI returned an empty response.", "La IA devolvió una respuesta vacía."));
+            await TextGrabber.PasteAsync(target, result);
+            Log.Info($"silent action done ({action.BuiltIn})");
+        }
+        catch (OperationCanceledException) { Balloon(3000, "Paster", L.T("The AI took too long. Try again.", "La IA tardó demasiado. Inténtalo de nuevo."), ToolTipIcon.Warning); }
+        catch (Exception ex) { Log.Error("silent action", ex); Balloon(3000, "Paster", ex.Message, ToolTipIcon.Error); }
+        finally { tray.Text = oldTip; }
     }
 
     /// <summary>Dictation hotkey: first press starts recording, second press transcribes.</summary>
@@ -233,7 +270,8 @@ class TrayApp : ApplicationContext
     async Task CheckForUpdates(bool force)
     {
         if (checking || !Updater.Available || cfg.UpdateMode == "off" && !force) return;
-        if (!force && DateTime.UtcNow - cfg.LastUpdateCheckUtc < TimeSpan.FromHours(6) && pendingUpdate == null)
+        int hours = AppConfig.UpdateIntervals.Contains(cfg.UpdateCheckHours) ? cfg.UpdateCheckHours : 1;
+        if (!force && DateTime.UtcNow - cfg.LastUpdateCheckUtc < TimeSpan.FromHours(hours) - TimeSpan.FromMinutes(1) && pendingUpdate == null)
             return;
         checking = true;
         try
@@ -267,7 +305,8 @@ class TrayApp : ApplicationContext
         if (downloadedSetup == null || cfg.UpdateMode != "auto" || busy || popup != null || dictation != null || settings != null || updateDialog != null) return;
         var file = downloadedSetup;
         downloadedSetup = null;
-        try { Updater.LaunchInstaller(file, silent: true); Exit(); }
+        // not silent: the installer shows its progress ring, then restarts Paster by itself
+        try { Updater.LaunchInstaller(file, silent: false); Exit(); }
         catch (Exception ex) { Log.Error("auto update", ex); }
     }
 

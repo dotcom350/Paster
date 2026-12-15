@@ -359,4 +359,4 @@ Hay más detalles en [docs/RELEASING.md](docs/RELEASING.md).
 - **Logos de proveedores:** [Simple Icons](https://simpleicons.org) (CC0).
 - **Captura de audio:** [NAudio](https://github.com/naudio/NAudio) (MIT).
 
-Hecho con ♥ por David Rumbaut Torres.
+Hecho con ♥ por David RT.

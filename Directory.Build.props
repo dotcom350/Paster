@@ -1,11 +1,11 @@
 <Project>
   <!-- Shared by the app and the installer. Bump <Version> for every release (the CI takes it from the git tag). -->
   <PropertyGroup>
-    <Version>1.4.2</Version>
+    <Version>1.4.3</Version>
     <Product>Paster</Product>
-    <Company>David Rumbaut Torres</Company>
-    <Authors>David Rumbaut Torres</Authors>
-    <Copyright>© 2026 David Rumbaut Torres</Copyright>
+    <Company>David RT</Company>
+    <Authors>David RT</Authors>
+    <Copyright>© 2026 David RT</Copyright>
     <NeutralLanguage>en</NeutralLanguage>
     <!-- GitHub "owner/repo" whose Releases deliver updates. Empty = update checks disabled. -->
     <UpdateRepository Condition="'$(UpdateRepository)' == ''">dotcom350/Paster</UpdateRepository>
