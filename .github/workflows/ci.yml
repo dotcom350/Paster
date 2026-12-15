@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Translations are complete
+        shell: pwsh
+        run: ./build/check-translations.ps1
+      - name: Build app and installer
+        shell: pwsh
+        run: ./build/build.ps1 -UpdateRepository "${{ github.repository }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PasterSetup
+          path: artifacts/PasterSetup-*

@@ -1,0 +1,21 @@
+# build output
+bin/
+obj/
+artifacts/
+dist/
+*.user
+*.suo
+.vs/
+.vscode/*
+!.vscode/extensions.json
+
+# never commit signing material
+*.pfx
+*.p12
+*.snk
+signing/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

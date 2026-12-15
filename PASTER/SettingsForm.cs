@@ -1,0 +1,996 @@
+using Microsoft.Win32;
+
+namespace Paster;
+
+class SettingsForm : Form
+{
+    readonly AppConfig cfg;
+    readonly Panel side = new(), content = new();
+    readonly List<NavItem> nav = new();
+    readonly Label sideStatus;
+    int page = -1, y;
+    string currentProvider;
+    CancellationTokenSource? loginCts;
+    bool loading;
+
+    // AI page fields (null when another page is shown)
+    InputBox? tbModel, tbKey, tbUrl;
+    Segmented? segEffort;
+    // Actions page fields
+    ListBox? lbPrompts;
+    InputBox? tbName, tbInstr;
+    HotkeyBox? tbPromptKey;
+
+    // Dictation page fields
+    InputBox? tbDictKey, tbDictModel, tbImprove;
+
+    const int PageAi = 0, PageActions = 1, PageDictation = 2, PageGeneral = 3, PageAbout = 4;
+
+    public event Action? LanguageChanged;
+    /// <summary>Raised when "Check for updates" finds a newer version.</summary>
+    public event Action<UpdateInfo>? UpdateFound;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public UpdateInfo? PendingUpdate { get; set; }
+    public int Page => page;
+    public void ScrollTo(int py) => content.AutoScrollPosition = new Point(0, py);
+
+    public SettingsForm(AppConfig cfg, int startPage = 0)
+    {
+        this.cfg = cfg;
+        currentProvider = cfg.Provider;
+        Text = L.T("Paster · Settings", "Paster · Configuración");
+        Font = Ui.F(9.5f);
+        BackColor = Ui.Bg; ForeColor = Ui.Text;
+        ClientSize = Ui.S(960, 660);
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+        Icon = TrayApp.AppIcon;
+
+        side.Dock = DockStyle.Left; side.Width = Ui.S(232); side.BackColor = Ui.Side;
+        side.Paint += PaintSide;
+        string[] glyphs = { Ui.GContact, Ui.GList, "mic", Ui.GSettings, Ui.GInfo };
+        string[] names = { L.T("Account & AI", "Cuenta e IA"), L.T("Actions", "Acciones"), L.T("Dictation", "Dictado"), L.T("General", "General"), L.T("About", "Acerca de") };
+        for (int i = 0; i < names.Length; i++)
+        {
+            int idx = i;
+            var n = new NavItem(names[i], glyphs[i]);
+            n.SetBounds(Ui.S(12), Ui.S(96) + i * Ui.S(46), side.Width - Ui.S(24), Ui.S(40));
+            n.Click += (_, _) => ShowPage(idx);
+            nav.Add(n); side.Controls.Add(n);
+        }
+        sideStatus = Ui.Lbl("", Ui.F(8.5f), Ui.Muted, ContentAlignment.TopLeft);
+        sideStatus.SetBounds(Ui.S(20), ClientSize.Height - Ui.S(74), side.Width - Ui.S(32), Ui.S(60));
+        side.Controls.Add(sideStatus);
+
+        content.Dock = DockStyle.Fill; content.BackColor = Ui.Bg; content.AutoScroll = true;
+        Ui.DarkScroll(content);
+        Controls.Add(content);
+        Controls.Add(side);
+
+        ShowPage(startPage);
+    }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Ui.DarkTitle(this); }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        LeavePage();
+        cfg.Provider = currentProvider;
+        cfg.Prompts.RemoveAll(p => string.IsNullOrWhiteSpace(p.Name) && string.IsNullOrWhiteSpace(p.Instruction));
+        loginCts?.Cancel();
+        cfg.Save();
+        base.OnFormClosing(e);
+    }
+
+    void PaintSide(object? s, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        int x = Ui.S(22), top = Ui.S(26);
+        var logo = new Rectangle(x, top, Ui.S(36), Ui.S(36));
+        Ui.DrawLogo(g, logo);
+        TextRenderer.DrawText(g, "Paster", Ui.Semi(13f), new Point(logo.Right + Ui.S(10), top - Ui.S(2)), Ui.Text);
+        TextRenderer.DrawText(g, L.T("AI writing assistant", "Asistente de escritura IA"), Ui.F(8.5f), new Point(logo.Right + Ui.S(11), top + Ui.S(20)), Ui.Muted);
+        using var pen = new Pen(Ui.Border);
+        g.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height);
+        g.DrawLine(pen, Ui.S(20), sideStatus.Top - Ui.S(12), side.Width - Ui.S(20), sideStatus.Top - Ui.S(12));
+    }
+
+    void RefreshSideStatus()
+    {
+        bool missing = currentProvider == "chatgpt" && cfg.ChatGpt == null;
+        string conn = currentProvider == "chatgpt"
+            ? (cfg.ChatGpt == null ? L.T("○ Not signed in", "○ Sin iniciar sesión") : "● " + (string.IsNullOrEmpty(cfg.ChatGpt.Email) ? "ChatGPT" : cfg.ChatGpt.Email))
+            : "● " + AppConfig.ShortName(currentProvider);
+        sideStatus.Text = conn + "\n" + L.T("Changes are saved automatically.", "Los cambios se guardan solos.");
+        sideStatus.ForeColor = missing ? Ui.Danger : Ui.Muted;
+    }
+
+    // ------------------------------------------------------------ page plumbing
+    int CW => content.ClientSize.Width - Ui.S(64) - SystemInformation.VerticalScrollBarWidth;
+
+    void LeavePage()
+    {
+        if (page == PageAi) StoreProviderFields();
+        if (page == PageDictation) StoreDictationFields();
+        tbModel = tbKey = tbUrl = null; segEffort = null;
+        lbPrompts = null; tbName = tbInstr = null; tbPromptKey = null;
+        tbDictKey = tbDictModel = tbImprove = null;
+    }
+
+    void ShowPage(int p)
+    {
+        LeavePage();
+        page = p;
+        for (int i = 0; i < nav.Count; i++) nav[i].Selected = i == p;
+        content.SuspendLayout();
+        content.AutoScrollPosition = Point.Empty;
+        while (content.Controls.Count > 0) content.Controls[0].Dispose();
+        y = Ui.S(30);
+        switch (p)
+        {
+            case PageAi: BuildAi(); break;
+            case PageActions: BuildActions(); break;
+            case PageDictation: BuildDictation(); break;
+            case PageGeneral: BuildGeneral(); break;
+            default: BuildAbout(); break;
+        }
+        Add(new Panel { BackColor = Ui.Bg }, Ui.S(10), 0);
+        content.ResumeLayout();
+        RefreshSideStatus();
+    }
+
+    T Add<T>(T c, int h, int gap = -1) where T : Control
+    {
+        c.SetBounds(Ui.S(32), y, CW, h);
+        content.Controls.Add(c);
+        y += h + (gap < 0 ? Ui.S(16) : gap);
+        return c;
+    }
+
+    Card AddCard(Card c) => Add(c, c.Height);
+
+    void Title(string title, string sub)
+    {
+        Add(Ui.Lbl(title, Ui.Semi(18f), Ui.Text), Ui.S(36), Ui.S(2));
+        Add(Ui.Lbl(sub, Ui.F(9.5f), Ui.Muted), Ui.S(22), Ui.S(22));
+    }
+
+    // ------------------------------------------------------------ AI page
+    void BuildAi()
+    {
+        Title(L.T("Account & AI", "Cuenta e IA"), L.T("Choose which AI powers Paster and connect your account.", "Elige qué inteligencia artificial usa Paster y conecta tu cuenta."));
+
+        var grid = new Panel { BackColor = Ui.Bg };
+        int cols = 3, gap = Ui.S(12), tw = (CW - gap * (cols - 1)) / cols, th = Ui.S(86);
+        for (int i = 0; i < AppConfig.ProviderIds.Length; i++)
+        {
+            var id = AppConfig.ProviderIds[i];
+            var tile = new ProviderTile(id, id == currentProvider);
+            tile.SetBounds(i % cols * (tw + gap), i / cols * (th + gap), tw, th);
+            tile.Click += (_, _) =>
+            {
+                if (id == currentProvider) return;
+                StoreProviderFields();
+                currentProvider = id; cfg.Provider = id;
+                ShowPage(0);
+            };
+            grid.Controls.Add(tile);
+        }
+        Add(grid, 2 * th + gap, Ui.S(20));
+
+        var p = cfg.P(currentProvider);
+        bool gpt = currentProvider == "chatgpt";
+
+        if (gpt)
+        {
+            var acc = new Card(CW);
+            acc.Heading(L.T("ChatGPT account", "Cuenta de ChatGPT"),
+                L.T("Uses your Plus/Pro subscription, just like Codex CLI and OpenCode. No API key needed.",
+                    "Usa tu suscripción Plus/Pro, igual que Codex CLI y OpenCode. No necesitas clave API."));
+            var view = acc.Add(new AccountView(cfg.ChatGpt), Ui.S(56), Ui.S(14));
+            if (cfg.ChatGpt != null) _ = LoadPhotoAsync(view);
+            var login = new FlatBtn(cfg.ChatGpt == null ? L.T("Sign in with ChatGPT", "Iniciar sesión con ChatGPT") : L.T("Switch account", "Cambiar de cuenta"),
+                cfg.ChatGpt == null ? FlatBtn.Kinds.Primary : FlatBtn.Kinds.Secondary, Ui.GLogin);
+            login.Click += async (_, _) => await Login(login);
+            var row = Ui.Row(Ui.Surface, login);
+            if (cfg.ChatGpt != null)
+            {
+                var logout = new FlatBtn(L.T("Sign out", "Cerrar sesión"), FlatBtn.Kinds.Danger, Ui.GLogout);
+                logout.Click += (_, _) => { ChatGptAuth.Logout(cfg); ShowPage(0); };
+                logout.Margin = Padding.Empty; row.Controls.Add(logout);
+            }
+            acc.Add(row, Ui.S(36), 0);
+            AddCard(acc);
+        }
+
+        var model = new Card(CW);
+        model.Heading(L.T("Model", "Modelo"), L.T("Pick from the list or type any model name.", "Elige de la lista o escribe el nombre de cualquier modelo."));
+        tbModel = model.Add(new InputBox("", Ui.GIdea), Ui.S(40), Ui.S(16));
+        tbModel.Text = p.Model;
+        tbModel.Suggestions = currentProvider switch
+        {
+            "chatgpt" => Ai.CodexModels().DefaultIfEmpty("gpt-6-luna").ToList(),
+            "openai" => new() { "gpt-5-mini", "gpt-5", "gpt-4.1-mini" },
+            "openrouter" => new() { "openai/gpt-5-mini", "anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5", "google/gemini-2.5-flash" },
+            "anthropic" => new() { "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5" },
+            "ollama" => new() { "llama3.2", "qwen2.5", "gemma3" },
+            _ => new()
+        };
+        if (!gpt && currentProvider != "ollama")
+        {
+            model.Caption(L.T("API key", "Clave API"));
+            tbKey = model.Add(new InputBox("sk-…", Ui.GKey), Ui.S(40), Ui.S(16));
+            tbKey.Box.UseSystemPasswordChar = true;
+            tbKey.Text = Secret.Unprotect(p.ApiKeyEnc);
+        }
+        if (currentProvider is "custom" or "ollama" or "openai")
+        {
+            model.Caption(L.T("Base URL", "URL base"));
+            tbUrl = model.Add(new InputBox("https://…/v1", Ui.GLanguage), Ui.S(40), Ui.S(16));
+            tbUrl.Text = p.BaseUrl;
+        }
+        if (gpt)
+        {
+            model.Caption(L.T("Reasoning effort · Low is fastest for fixing and rewriting text", "Nivel de razonamiento · Bajo es lo más rápido para corregir y reescribir"));
+            string[] vals = { "", "low", "medium", "high" };
+            segEffort = model.Add(new Segmented(new[] { L.T("None", "Ninguno"), L.T("Low", "Bajo"), L.T("Medium", "Medio"), L.T("High", "Alto") },
+                Math.Max(0, Array.IndexOf(vals, cfg.ReasoningEffort))), Ui.S(36), Ui.S(16), 0, Ui.S(420));
+        }
+        var test = new FlatBtn(L.T("Test connection", "Probar conexión"), FlatBtn.Kinds.Secondary, Ui.GPlay);
+        var testResult = Ui.Lbl("", Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft);
+        test.Click += async (_, _) => await Test(test, testResult);
+        model.Add(Ui.Row(Ui.Surface, test), Ui.S(36), Ui.S(8));
+        model.Add(testResult, Ui.S(40), 0);
+        AddCard(model);
+
+        Add(Ui.Lbl(L.T("Keys and tokens are encrypted with Windows (DPAPI) in %APPDATA%\\Paster. Claude subscriptions can't be used by third-party apps; use an Anthropic or OpenRouter API key.",
+                       "Las claves y tokens se guardan cifrados con Windows (DPAPI) en %APPDATA%\\Paster. La suscripción de Claude no se puede usar en apps de terceros; usa una clave de Anthropic u OpenRouter."),
+            Ui.F(8.5f), Ui.Faint, ContentAlignment.TopLeft), Ui.S(40));
+    }
+
+    async Task LoadPhotoAsync(AccountView view)
+    {
+        var img = await ChatGptAuth.GetAvatarAsync(cfg);
+        if (img != null && !view.IsDisposed) view.Photo = img;
+    }
+
+    static void AddPara(Card card, string text, int width, Font font, Color color, int gap)
+    {
+        var lbl = Ui.Lbl(text, font, color, ContentAlignment.TopLeft);
+        int h = TextRenderer.MeasureText(text, font, new Size(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height;
+        card.Add(lbl, h + Ui.S(2), gap);
+    }
+
+    void StoreProviderFields()
+    {
+        if (tbModel == null) return;
+        var p = cfg.P(currentProvider);
+        p.Model = tbModel.Text.Trim();
+        if (tbKey != null) p.ApiKeyEnc = Secret.Protect(tbKey.Text.Trim());
+        if (tbUrl != null) p.BaseUrl = tbUrl.Text.Trim();
+        if (segEffort != null) cfg.ReasoningEffort = new[] { "", "low", "medium", "high" }[segEffort.Selected];
+        cfg.Provider = currentProvider;
+    }
+
+    async Task Login(FlatBtn btn)
+    {
+        btn.Enabled = false;
+        btn.Text = L.T("Waiting for browser…", "Esperando al navegador…");
+        loginCts = new CancellationTokenSource();
+        try
+        {
+            StoreProviderFields();
+            await ChatGptAuth.LoginAsync(cfg, loginCts.Token);
+            if (!IsDisposed) { Activate(); ShowPage(0); }
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed)
+            {
+                MessageBox.Show(this, ex.Message, L.T("Sign in", "Inicio de sesión"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                ShowPage(0);
+            }
+        }
+    }
+
+    async Task Test(FlatBtn btn, Label result)
+    {
+        StoreProviderFields();
+        btn.Enabled = false;
+        result.ForeColor = Ui.Muted;
+        result.Text = L.T("Testing…", "Probando…");
+        var sb = new System.Text.StringBuilder();
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            await Ai.StreamAsync(cfg, Ai.EditSystem, Ai.BuildUser("Fix the grammar.", "this are a test of paster, it work?"), d => sb.Append(d), cts.Token);
+            if (result.IsDisposed) return;
+            result.ForeColor = Ui.AccentFg;
+            result.Text = L.T("✓ Working. Reply: ", "✓ Funciona. Respuesta: ") + sb.ToString().Trim();
+        }
+        catch (Exception ex)
+        {
+            if (result.IsDisposed) return;
+            result.ForeColor = Ui.Danger;
+            result.Text = "✗ " + ex.Message;
+        }
+        finally { if (!btn.IsDisposed) btn.Enabled = true; }
+    }
+
+    // ------------------------------------------------------------ Actions page
+    void BuildActions()
+    {
+        Title(L.T("Actions", "Acciones"), L.T("Instructions shown in the menu. Give them a shortcut to run them instantly.", "Instrucciones que aparecen en el menú. Asígnales un atajo para ejecutarlas al instante."));
+
+        var add = new FlatBtn(L.T("New action", "Nueva acción"), FlatBtn.Kinds.Primary, Ui.GPlus);
+        var reset = new FlatBtn(L.T("Restore defaults", "Restaurar predeterminadas"), FlatBtn.Kinds.Ghost, Ui.GRefresh);
+        Add(Ui.Row(Ui.Bg, add, reset), Ui.S(36), Ui.S(14));
+
+        int lw = Ui.S(270), h = Ui.S(440), top = y;
+        var listCard = new Card(lw, Ui.S(6)) { Height = h };
+        var list = new ListBox
+        {
+            BorderStyle = BorderStyle.None, BackColor = Ui.Surface, ForeColor = Ui.Text, DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = Ui.S(42), IntegralHeight = false
+        };
+        lbPrompts = list;
+        list.SetBounds(Ui.S(6), Ui.S(6), lw - Ui.S(12), h - Ui.S(12));
+        list.DrawItem += DrawPrompt;
+        Ui.DarkScroll(list);
+        listCard.Controls.Add(list);
+        listCard.SetBounds(Ui.S(32), top, lw, h);
+        content.Controls.Add(listCard);
+
+        var ed = new Card(CW - lw - Ui.S(16));
+        ed.Caption(L.T("Name", "Nombre"));
+        var name = ed.Add(new InputBox(L.T("e.g. Reply to an angry customer", "Ej.: Responder a un cliente molesto"), Ui.GEdit), Ui.S(40), Ui.S(14));
+        ed.Caption(L.T("Instruction for the AI (any language)", "Instrucción para la IA (en cualquier idioma)"));
+        var instr = ed.Add(new InputBox(L.T("Describe what the AI should do with the selected text…", "Describe qué debe hacer la IA con el texto seleccionado…"), "", true), Ui.S(170), Ui.S(14));
+        ed.Caption(L.T("Keyboard shortcut · Delete to remove", "Atajo de teclado · Supr para quitarlo"));
+        var key = ed.Add(new HotkeyBox(""), Ui.S(40), Ui.S(18), 0, Ui.S(260));
+        var up = new FlatBtn(L.T("Up", "Subir"), FlatBtn.Kinds.Ghost, Ui.GUp);
+        var down = new FlatBtn(L.T("Down", "Bajar"), FlatBtn.Kinds.Ghost, Ui.GDown);
+        var del = new FlatBtn(L.T("Delete", "Eliminar"), FlatBtn.Kinds.Danger, Ui.GDelete);
+        ed.Add(Ui.Row(Ui.Surface, up, down, del), Ui.S(36), 0);
+        int edH = Math.Max(ed.Height, h);
+        ed.SetBounds(Ui.S(32) + lw + Ui.S(16), top, ed.Width, edH);
+        content.Controls.Add(ed);
+        y = top + edH + Ui.S(16);
+        tbName = name; tbInstr = instr; tbPromptKey = key;
+
+        RefreshPromptList();
+        add.Click += (_, _) =>
+        {
+            cfg.Prompts.Add(new PromptItem { Name = L.T("New action", "Nueva acción") });
+            RefreshPromptList(); list.SelectedIndex = cfg.Prompts.Count - 1; name.Box.Focus(); name.Box.SelectAll();
+        };
+        reset.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, L.T("Replace your actions with the defaults?", "¿Reemplazar tus acciones por las predeterminadas?"), "Paster", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            cfg.Prompts = AppConfig.DefaultPrompts(); RefreshPromptList(); list.SelectedIndex = 0;
+        };
+        up.Click += (_, _) => MovePrompt(-1);
+        down.Click += (_, _) => MovePrompt(1);
+        del.Click += (_, _) =>
+        {
+            int i = list.SelectedIndex; if (i < 0) return;
+            cfg.Prompts.RemoveAt(i); RefreshPromptList();
+            if (cfg.Prompts.Count > 0) list.SelectedIndex = Math.Min(i, cfg.Prompts.Count - 1);
+        };
+        list.SelectedIndexChanged += (_, _) =>
+        {
+            var p = Sel(); loading = true;
+            name.Text = p?.Name ?? ""; instr.Text = p?.Instruction ?? ""; key.Text = p?.Hotkey ?? "";
+            name.Enabled = instr.Enabled = key.Enabled = p != null;
+            loading = false;
+        };
+        name.Box.TextChanged += (_, _) => { if (!loading && Sel() is { } p) { p.Name = name.Text; list.Invalidate(); } };
+        instr.Box.TextChanged += (_, _) => { if (!loading && Sel() is { } p) p.Instruction = instr.Text; };
+        key.Changed += hk => { if (Sel() is { } p) { p.Hotkey = hk; list.Invalidate(); } };
+        if (cfg.Prompts.Count > 0) list.SelectedIndex = 0;
+    }
+
+    void DrawPrompt(object? s, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= cfg.Prompts.Count) return;
+        var g = e.Graphics;
+        var p = cfg.Prompts[e.Index];
+        bool sel = (e.State & DrawItemState.Selected) != 0;
+        using (var bg = new SolidBrush(Ui.Surface)) g.FillRectangle(bg, e.Bounds);
+        var row = new Rectangle(e.Bounds.X, e.Bounds.Y + Ui.S(2), e.Bounds.Width, e.Bounds.Height - Ui.S(4));
+        if (sel) Ui.FillRound(g, Ui.Hover, row, Ui.S(8));
+        int sq = Ui.S(26);
+        var icon = new Rectangle(row.X + Ui.S(8), row.Y + (row.Height - sq) / 2, sq, sq);
+        Ui.FillRound(g, sel ? Ui.Accent : Ui.AccentDim, icon, Ui.S(7));
+        Ui.Glyph(g, Ui.GlyphFor(p.Name), 9.5f, sel ? Color.White : Ui.AccentFg, icon);
+        bool hasKey = !string.IsNullOrEmpty(p.Hotkey);
+        int textRight = row.Right - Ui.S(8) - (hasKey ? Ui.S(18) : 0);
+        TextRenderer.DrawText(g, string.IsNullOrEmpty(p.Name) ? L.T("(untitled)", "(sin nombre)") : p.Name, Ui.F(9.5f),
+            new Rectangle(icon.Right + Ui.S(10), row.Y, textRight - icon.Right - Ui.S(10), row.Height), Ui.Text,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+        if (hasKey) Ui.Glyph(g, Ui.GKeyboard, 8.5f, Ui.Muted, new Rectangle(row.Right - Ui.S(24), row.Y, Ui.S(18), row.Height));
+    }
+
+    PromptItem? Sel() => lbPrompts != null && lbPrompts.SelectedIndex >= 0 && lbPrompts.SelectedIndex < cfg.Prompts.Count ? cfg.Prompts[lbPrompts.SelectedIndex] : null;
+
+    void RefreshPromptList()
+    {
+        if (lbPrompts == null) return;
+        loading = true;
+        lbPrompts.Items.Clear();
+        foreach (var p in cfg.Prompts) lbPrompts.Items.Add(p.Name);
+        loading = false;
+    }
+
+    void MovePrompt(int d)
+    {
+        if (lbPrompts == null) return;
+        int i = lbPrompts.SelectedIndex, j = i + d;
+        if (i < 0 || j < 0 || j >= cfg.Prompts.Count) return;
+        (cfg.Prompts[i], cfg.Prompts[j]) = (cfg.Prompts[j], cfg.Prompts[i]);
+        RefreshPromptList(); lbPrompts.SelectedIndex = j;
+    }
+
+    // ------------------------------------------------------------ General page
+    void BuildGeneral()
+    {
+        Title(L.T("General", "General"), L.T("Language, shortcuts and behavior.", "Idioma, atajos y comportamiento."));
+
+        var lang = new Card(CW);
+        lang.Heading(L.T("Language", "Idioma"), L.T("Language of the Paster interface. “System” follows your Windows language.", "Idioma de la interfaz de Paster. «Sistema» sigue el idioma de Windows."));
+        var langs = Ui.Row(Ui.Surface);
+        langs.WrapContents = true;
+        var choices = new List<(string Code, string Label)> { (L.System, L.F("System ({0})", "Sistema ({0})", L.NativeName(L.Resolve(L.System)))) };
+        choices.AddRange(L.Supported.Select(l => (l.Code, l.Native)));
+        foreach (var (code, label) in choices)
+        {
+            bool sel = cfg.Language == code;
+            var b = new FlatBtn(label, sel ? FlatBtn.Kinds.Primary : FlatBtn.Kinds.Secondary, sel ? Ui.GAccept : code == L.System ? Ui.GSettings : Ui.GLanguage)
+            { Margin = new Padding(0, 0, Ui.S(8), Ui.S(8)) };
+            b.Click += (_, _) =>
+            {
+                if (cfg.Language == code) return;
+                cfg.Language = code;
+                L.Lang = code;
+                cfg.LocalizePrompts();
+                cfg.Save();
+                BeginInvoke(() => LanguageChanged?.Invoke());
+            };
+            langs.Controls.Add(b);
+        }
+        lang.Add(langs, langs.GetPreferredSize(new Size(lang.Width - 2 * lang.Pad, 0)).Height, 0);
+        AddCard(lang);
+
+        var look = new Card(CW);
+        look.Heading(L.T("Appearance", "Apariencia"), L.T("Light, dark, or follow the Windows setting.", "Claro, oscuro o igual que Windows."));
+        string[] modes = { "system", "light", "dark" };
+        var segTheme = look.Add(new Segmented(new[] { L.T("System", "Sistema"), L.T("Light", "Claro"), L.T("Dark", "Oscuro") },
+            Math.Max(0, Array.IndexOf(modes, cfg.Theme))), Ui.S(36), 0, 0, Ui.S(420));
+        segTheme.Changed += () =>
+        {
+            cfg.Theme = modes[segTheme.Selected];
+            Ui.SetTheme(cfg.Theme);
+            cfg.Save();
+            BeginInvoke(() => LanguageChanged?.Invoke());
+        };
+        AddCard(look);
+
+        var key = new Card(CW);
+        key.Heading(L.T("Main shortcut", "Atajo principal"), L.T("Opens Paster on the selected text. Pick an easy one or record your own.", "Abre Paster sobre el texto seleccionado. Elige uno fácil o graba el tuyo."));
+        key.Caption(L.T("Quick picks", "Opciones rápidas"));
+        var presets = new (string Value, string Label)[]
+        {
+            (HotkeyText.DoubleCtrl, L.T("Ctrl twice", "Ctrl dos veces")), ("F8", "F8"), ("Ctrl+Space", HotkeyText.Display("Ctrl+Space")),
+            ("Ctrl+Shift+Space", HotkeyText.Display("Ctrl+Shift+Space")), ("Ctrl+Alt+Space", HotkeyText.Display("Ctrl+Alt+Space")),
+        };
+        var picks = Ui.Row(Ui.Surface);
+        picks.WrapContents = true;
+        foreach (var (val, label) in presets)
+        {
+            var b = new FlatBtn(label, cfg.MainHotkey == val ? FlatBtn.Kinds.Primary : FlatBtn.Kinds.Secondary, cfg.MainHotkey == val ? Ui.GAccept : (val == HotkeyText.DoubleCtrl ? Ui.GBolt : Ui.GKeyboard))
+            { Margin = new Padding(0, 0, Ui.S(8), Ui.S(8)) };
+            b.Click += (_, _) => { cfg.MainHotkey = val; BeginInvoke(() => ShowPage(PageGeneral)); };
+            picks.Controls.Add(b);
+        }
+        int pw = key.Width - 2 * key.Pad;
+        key.Add(picks, picks.GetPreferredSize(new Size(pw, 0)).Height, Ui.S(4));
+        key.Add(Ui.Lbl(L.T("“Ctrl twice” = tap the Ctrl key two times quickly. The easiest: works with one hand, no combination.",
+                           "«Ctrl dos veces» = toca la tecla Ctrl dos veces rápido. Lo más fácil: con una mano y sin combinaciones."),
+            Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(20), Ui.S(16));
+        key.Caption(L.T("Or record your own: click the box and press the keys (F1–F12 work alone)", "O graba el tuyo: haz clic en la casilla y pulsa las teclas (F1–F12 sirven solas)"));
+        var hk = key.Add(new HotkeyBox(cfg.MainHotkey == HotkeyText.DoubleCtrl ? "" : cfg.MainHotkey), Ui.S(40), Ui.S(12), 0, Ui.S(300));
+        hk.Changed += h => { if (h != "") { cfg.MainHotkey = h; BeginInvoke(() => ShowPage(PageGeneral)); } };
+        key.Add(Ui.Lbl(L.T("Current shortcut: ", "Atajo actual: ") + HotkeyText.Display(cfg.MainHotkey), Ui.Semi(10f), Ui.AccentFg), Ui.S(22), 0);
+        AddCard(key);
+
+        var beh = new Card(CW);
+        beh.Heading(L.T("Behavior", "Comportamiento"));
+        var tWidget = beh.Add(new Toggle(L.T("Floating widget", "Widget flotante"), L.T("Always-visible button; drag it anywhere.", "Botón siempre visible; arrástralo donde quieras."), cfg.ShowWidget), Ui.S(52), Ui.S(6));
+        var tStart = beh.Add(new Toggle(L.T("Start with Windows", "Iniciar con Windows"), L.T("Paster opens when you sign in to Windows.", "Paster se abre al iniciar sesión en Windows."), Startup.IsEnabled), Ui.S(52), Ui.S(6));
+        var tAuto = beh.Add(new Toggle(L.T("Instant replace", "Reemplazo instantáneo"), L.T("Per-action shortcuts replace the text without a preview.", "Los atajos de cada acción reemplazan el texto sin vista previa."), cfg.AutoReplace), Ui.S(52), 0);
+        tWidget.CheckedChanged += () => cfg.ShowWidget = tWidget.Checked;
+        tStart.CheckedChanged += () => Startup.Set(tStart.Checked);
+        tAuto.CheckedChanged += () => cfg.AutoReplace = tAuto.Checked;
+        AddCard(beh);
+
+        BuildUpdatesCard();
+    }
+
+    // ------------------------------------------------------------ About page
+    void BuildAbout()
+    {
+        Title(L.T("About", "Acerca de"), L.F("Paster {0} · AI writing assistant for Windows", "Paster {0} · Asistente de escritura con IA para Windows", AppInfo.VersionText));
+
+        // The story
+        var story = new Card(CW);
+        story.Heading(L.T("The story behind Paster", "La historia de Paster"));
+        int sw = story.Width - 2 * story.Pad;
+        AddPara(story, L.T(
+            "Hi! I'm David. I answer support tickets at work every day, and I was tired of copying each reply into ChatGPT and pasting it back. So I made Paster: select the text, press a key, done. Now I answer tickets faster, and I hope it helps you too.",
+            "¡Hola! Soy David. Respondo tickets de soporte en mi trabajo todos los días y me cansé de copiar cada respuesta a ChatGPT y volver a pegarla. Así que creé Paster: seleccionas el texto, pulsas una tecla y listo. Ahora respondo los tickets más rápido, y espero que a ti también te ayude."),
+            sw, Ui.F(10f), Ui.Text, Ui.S(18));
+        story.Add(new CreatorView(), Ui.S(64), 0);
+        AddCard(story);
+
+        // Why Paster
+        var why = new Card(CW);
+        why.Heading(L.T("Why Paster?", "¿Por qué Paster?"));
+        int ww = why.Width - 2 * why.Pad;
+        AddPara(why, L.T(
+            "Writing well takes time, and copying text into a chat window, waiting, and pasting it back breaks your flow. Paster brings AI to the exact place where you are writing: Word, Outlook, Gmail, WhatsApp, Slack, VS Code, any app. Select, press a shortcut, done.",
+            "Escribir bien lleva tiempo, y copiar texto a un chat, esperar y volver a pegarlo rompe tu ritmo. Paster lleva la IA justo donde estás escribiendo: Word, Outlook, Gmail, WhatsApp, Slack, VS Code, cualquier programa. Seleccionas, pulsas un atajo y listo."), ww, Ui.F(10f), Ui.Text, Ui.S(14));
+        var benefits = new (string, string)[]
+        {
+            (L.T("Works in every app", "Funciona en cualquier programa"), L.T("No plugins, no extensions, no switching windows.", "Sin plugins, sin extensiones, sin cambiar de ventana.")),
+            (L.T("Uses the ChatGPT plan you already pay for", "Usa el plan de ChatGPT que ya pagas"), L.T("No extra subscription or API key. Claude, OpenRouter and local Ollama are also supported.", "Sin suscripción extra ni clave API. También funciona con Claude, OpenRouter y Ollama local.")),
+            (L.T("Private by design", "Privado por diseño"), L.T("Your text goes only to the AI you choose, only when you ask. Your clipboard is restored.", "Tu texto va solo a la IA que eliges y solo cuando lo pides. Tu portapapeles se restaura.")),
+            (L.T("Fast", "Rápido"), L.T("Answers stream in about 1–3 seconds; one Enter replaces the text.", "Las respuestas llegan en 1–3 segundos; un Enter reemplaza el texto.")),
+        };
+        why.Add(new GuideSteps(benefits, true), GuideSteps.Measure(benefits, ww), 0);
+        AddCard(why);
+
+        // Step by step
+        var guide = new Card(CW);
+        guide.Heading(L.T("How it works, step by step", "Cómo funciona, paso a paso"));
+        string hot = HotkeyText.Display(cfg.MainHotkey);
+        var steps = new (string, string)[]
+        {
+            (L.T("Connect your AI", "Conecta tu IA"),
+             L.T("In Account & AI, click “Sign in with ChatGPT” and log in in your browser (or choose another provider and paste an API key). Your session is stored encrypted on this PC.",
+                 "En Cuenta e IA, pulsa «Iniciar sesión con ChatGPT» y entra desde el navegador (o elige otro proveedor y pega una clave API). Tu sesión se guarda cifrada en este PC.")),
+            (L.T("Select text anywhere", "Selecciona texto en cualquier sitio"),
+             L.T("Highlight the text you want to improve in any program. Nothing selected? Paster will write new text right where your cursor is.",
+                 "Resalta el texto que quieres mejorar en cualquier programa. ¿Nada seleccionado? Paster escribirá texto nuevo justo donde está el cursor.")),
+            (L.F("Open Paster: {0}", "Abre Paster: {0}", hot),
+             L.T("Use your shortcut or click the floating blue button. Paster copies the selection for an instant and puts your clipboard back right after. You can change the shortcut in General.",
+                 "Usa tu atajo o haz clic en el botón azul flotante. Paster copia la selección un instante y te devuelve el portapapeles enseguida. Puedes cambiar el atajo en General.")),
+            (L.T("Choose what to do", "Elige qué hacer"),
+             L.T("Pick an action (fix, rephrase, make it professional, translate, summarize…) with ↑ ↓ and Enter, or simply type your own instruction, like “make it sound friendlier”.",
+                 "Elige una acción (corregir, reformular, más profesional, traducir, resumir…) con ↑ ↓ y Enter, o escribe tu propia instrucción, como «que suene más amable».")),
+            (L.T("Review the result", "Revisa el resultado"),
+             L.T("The answer appears live. Not perfect? Type another instruction to refine it, press Retry, or edit the text yourself.",
+                 "La respuesta aparece en vivo. ¿No es perfecta? Escribe otra instrucción para refinarla, pulsa Reintentar o edita el texto tú mismo.")),
+            (L.T("Replace with one Enter", "Reemplaza con un Enter"),
+             L.T("Press Enter and Paster pastes the result over your selection in the original app. Prefer to keep it? Click Copy.",
+                 "Pulsa Enter y Paster pega el resultado sobre tu selección en el programa original. ¿Prefieres guardarlo? Pulsa Copiar.")),
+            (L.T("Make it yours", "Hazlo tuyo"),
+             L.T("In Actions, create your own instructions and give each one a shortcut to run it instantly. Turn on “Instant replace” in General to skip the preview.",
+                 "En Acciones, crea tus propias instrucciones y dale a cada una un atajo para ejecutarla al instante. Activa «Reemplazo instantáneo» en General para saltarte la vista previa.")),
+        };
+        int gw = guide.Width - 2 * guide.Pad;
+        guide.Add(new GuideSteps(steps, false), GuideSteps.Measure(steps, gw), 0);
+        AddCard(guide);
+
+        var c = new Card(CW);
+        c.Heading(L.T("Privacy", "Privacidad"));
+        c.Add(Ui.Lbl(L.T("Paster sends the selected text only to the AI provider you choose, only when you run an action. Paster stores nothing on any server. Your clipboard is restored after each paste.",
+                         "Paster envía el texto seleccionado solo al proveedor de IA que elijas y solo cuando ejecutas una acción. Paster no guarda nada en ningún servidor. Tu portapapeles se restaura después de cada pegado."),
+            Ui.F(9.5f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(44), Ui.S(12));
+        var folder = new FlatBtn(L.T("Open data folder", "Abrir carpeta de datos"), FlatBtn.Kinds.Secondary, Ui.GFolder);
+        folder.Click += (_, _) =>
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Paster");
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start("explorer.exe", dir);
+        };
+        c.Add(Ui.Row(Ui.Surface, folder), Ui.S(36), 0);
+        AddCard(c);
+
+        var dev = new Card(CW);
+        dev.Heading(L.T("Developer", "Desarrollador"), L.T("Portfolio and other projects by the developer.", "Portafolio y otros proyectos del desarrollador."));
+        var web = new FlatBtn("1link.fit/portfolio", FlatBtn.Kinds.Primary, Ui.GLanguage);
+        web.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://1link.fit/portfolio") { UseShellExecute = true });
+        dev.Add(new MadeWith(), Ui.S(26), Ui.S(12));
+        dev.Add(Ui.Row(Ui.Surface, web), Ui.S(36), 0);
+        AddCard(dev);
+
+        var cr = new Card(CW);
+        cr.Heading(L.T("Credits", "Créditos"));
+        cr.Add(Ui.Lbl(L.T("Icons by Reicon (reicon.dev) · MIT License", "Iconos de Reicon (reicon.dev) · Licencia MIT"), Ui.F(9.5f), Ui.Muted), Ui.S(22), Ui.S(4));
+        cr.Add(Ui.Lbl(L.T("Provider logos from Simple Icons (CC0) · trademarks of their owners", "Logos de proveedores de Simple Icons (CC0) · marcas de sus dueños"), Ui.F(9.5f), Ui.Muted), Ui.S(22), 0);
+        AddCard(cr);
+    }
+
+    // ------------------------------------------------------------ Dictation page
+    Recorder? testRec;
+
+    void BuildDictation()
+    {
+        var d = cfg.Dictation;
+        Title(L.T("Dictation", "Dictado"), L.T("Speak instead of typing: GPT turns your voice into text and can polish it for you.", "Habla en lugar de escribir: GPT convierte tu voz en texto y puede pulirlo por ti."));
+
+        var main = new Card(CW);
+        main.Heading(L.T("Voice dictation", "Dictado por voz"));
+        var tOn = main.Add(new Toggle(L.T("Enable dictation", "Activar dictado"), L.T("Microphone button in Paster, tray menu and a global shortcut.", "Botón de micrófono en Paster, menú de la bandeja y un atajo global."), d.Enabled), Ui.S(52), Ui.S(12));
+        tOn.CheckedChanged += () => d.Enabled = tOn.Checked;
+        main.Caption(L.T("Shortcut · press once to start, again to finish · Delete to remove", "Atajo · púlsalo para empezar y otra vez para terminar · Supr para quitarlo"));
+        var hk = main.Add(new HotkeyBox(d.Hotkey), Ui.S(40), Ui.S(8), 0, Ui.S(300));
+        hk.Changed += h => d.Hotkey = h;
+        tbDictKey = null;
+        main.Add(Ui.Lbl(L.T("Put the cursor where you want the text, press the shortcut, speak, and press it again.", "Pon el cursor donde quieras el texto, pulsa el atajo, habla y vuelve a pulsarlo."), Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(20), 0);
+        AddCard(main);
+
+        var eng = new Card(CW);
+        eng.Heading(L.T("Transcription", "Transcripción"), L.T("Which OpenAI service turns speech into text.", "Qué servicio de OpenAI convierte la voz en texto."));
+        string[] engines = { "auto", "chatgpt", "openai" };
+        var seg = eng.Add(new Segmented(new[] { L.T("Automatic", "Automático"), L.T("ChatGPT account", "Cuenta de ChatGPT"), L.T("OpenAI API key", "Clave API de OpenAI") },
+            Math.Max(0, Array.IndexOf(engines, d.Engine))), Ui.S(36), Ui.S(10), 0, Ui.S(520));
+        var engInfo = eng.Add(Ui.Lbl("", Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(36), Ui.S(10));
+        void RefreshEngine()
+        {
+            string e = Transcriber.EffectiveEngine(cfg);
+            engInfo.ForeColor = e == "" ? Ui.Danger : Ui.Muted;
+            engInfo.Text = e switch
+            {
+                "chatgpt" => L.T("Using your ChatGPT sign-in (no API key). It is the same service the Codex app uses; it is not an official API, so it may stop working.",
+                                 "Se usa tu sesión de ChatGPT (sin clave API). Es el mismo servicio que usa la app de Codex; no es una API oficial y podría dejar de funcionar."),
+                "openai" => L.T("Using the OpenAI API (official, pay per minute of audio).", "Se usa la API de OpenAI (oficial, pago por minuto de audio)."),
+                _ => L.T("Sign in with ChatGPT in Account & AI, or paste an OpenAI API key below.", "Inicia sesión con ChatGPT en Cuenta e IA o pega una clave API de OpenAI abajo."),
+            };
+        }
+        seg.Changed += () => { d.Engine = engines[seg.Selected]; RefreshEngine(); };
+        eng.Caption(L.T("OpenAI API key · optional, otherwise the key from the OpenAI provider is used", "Clave API de OpenAI · opcional; si no, se usa la del proveedor OpenAI"));
+        tbDictKey = eng.Add(new InputBox("sk-…", Ui.GKey), Ui.S(40), Ui.S(14));
+        tbDictKey.Box.UseSystemPasswordChar = true;
+        tbDictKey.Text = Secret.Unprotect(d.ApiKeyEnc);
+        tbDictKey.Box.TextChanged += (_, _) => { d.ApiKeyEnc = Secret.Protect(tbDictKey.Text.Trim()); RefreshEngine(); };
+        eng.Caption(L.T("Model (API key only)", "Modelo (solo con clave API)"));
+        tbDictModel = eng.Add(new InputBox("", Ui.GIdea) { Suggestions = Transcriber.Models.ToList() }, Ui.S(40), Ui.S(14), 0, Ui.S(320));
+        tbDictModel.Text = d.Model;
+        eng.Caption(L.T("Spoken language · leave empty to detect it automatically", "Idioma hablado · déjalo vacío para detectarlo solo"));
+        var tbLang = eng.Add(new InputBox(L.T("Automatic", "Automático"), Ui.GLanguage) { Suggestions = new() { "", "es", "en", "pt", "fr", "de", "it" } }, Ui.S(40), 0, 0, Ui.S(200));
+        tbLang.Text = d.Language;
+        tbLang.Box.TextChanged += (_, _) => d.Language = tbLang.Text.Trim().ToLowerInvariant();
+        RefreshEngine();
+        AddCard(eng);
+
+        // microphone + live test
+        var micCard = new Card(CW);
+        micCard.Heading(L.T("Microphone", "Micrófono"), L.T("Click the microphone to test: speak a few words and click again.", "Haz clic en el micrófono para probar: di unas palabras y vuelve a hacer clic."));
+        var devices = Recorder.Devices();
+        var names = new List<string> { L.T("Windows default", "Predeterminado de Windows") };
+        names.AddRange(devices);
+        var devBox = micCard.Add(new InputBox("", "mic") { Suggestions = names, ReadOnlyBox = true }, Ui.S(40), Ui.S(14), 0, Ui.S(420));
+        devBox.Text = d.Device >= 0 && d.Device < devices.Count ? devices[d.Device] : names[0];
+        devBox.Box.TextChanged += (_, _) => d.Device = devices.IndexOf(devBox.Text);
+        var testRow = new Panel { BackColor = Ui.Surface };
+        var testMic = new MicVisual { Size = Ui.S(72, 72), Location = new Point(-Ui.S(6), 0) };
+        var testLbl = Ui.Lbl(L.T("Not tested yet.", "Aún sin probar."), Ui.F(9.5f), Ui.Muted, ContentAlignment.MiddleLeft);
+        testLbl.SetBounds(Ui.S(76), 0, micCard.Width - 2 * micCard.Pad - Ui.S(80), Ui.S(72));
+        testRow.Controls.Add(testMic); testRow.Controls.Add(testLbl);
+        micCard.Add(testRow, Ui.S(72), 0);
+        testMic.Click += async (_, _) =>
+        {
+            if (testMic.State == MicVisual.States.Busy) return;
+            if (testRec == null)
+            {
+                try
+                {
+                    StoreDictationFields();
+                    testRec = new Recorder(d.Device);
+                    testRec.Start();
+                    testMic.LevelSource = () => testRec?.Level ?? 0;
+                    testMic.State = MicVisual.States.Recording;
+                    testLbl.ForeColor = Ui.Text; testLbl.Text = L.T("Listening… click again to finish.", "Escuchando… haz clic otra vez para terminar.");
+                }
+                catch (Exception ex) { testRec?.Dispose(); testRec = null; testLbl.ForeColor = Ui.Danger; testLbl.Text = "✗ " + ex.Message; }
+                return;
+            }
+            var r = testRec; testRec = null;
+            var wav = r.Stop(); bool silent = r.WasSilent; r.Dispose();
+            if (silent) { testMic.State = MicVisual.States.Idle; testLbl.ForeColor = Ui.Danger; testLbl.Text = L.T("✗ I didn't hear anything. Check the microphone and Windows privacy settings.", "✗ No escuché nada. Revisa el micrófono y la privacidad de Windows."); return; }
+            testMic.State = MicVisual.States.Busy;
+            testLbl.ForeColor = Ui.Muted; testLbl.Text = L.T("Transcribing…", "Transcribiendo…");
+            try
+            {
+                using var c = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                string said = await Transcriber.TranscribeAsync(cfg, wav, c.Token);
+                if (testLbl.IsDisposed) return;
+                testLbl.ForeColor = Ui.AccentFg; testLbl.Text = L.T("✓ Heard: ", "✓ Escuché: ") + "“" + said + "”";
+            }
+            catch (Exception ex) { if (!testLbl.IsDisposed) { testLbl.ForeColor = Ui.Danger; testLbl.Text = "✗ " + ex.Message; } }
+            finally { if (!testMic.IsDisposed) testMic.State = MicVisual.States.Idle; }
+        };
+        AddCard(micCard);
+
+        var after = new Card(CW);
+        after.Heading(L.T("After dictating", "Después de dictar"));
+        var tIns = after.Add(new Toggle(L.T("Insert right away", "Insertar directamente"), L.T("Paste the text without showing it first.", "Pegar el texto sin mostrarlo antes."), d.AutoInsert), Ui.S(52), Ui.S(6));
+        var tImp = after.Add(new Toggle(L.T("Always improve with AI", "Mejorar siempre con IA"), L.T("Polish every dictation with the instruction below (uses your AI provider).", "Pulir cada dictado con la instrucción de abajo (usa tu proveedor de IA)."), d.AutoImprove), Ui.S(52), Ui.S(14));
+        tIns.CheckedChanged += () => d.AutoInsert = tIns.Checked;
+        tImp.CheckedChanged += () => d.AutoImprove = tImp.Checked;
+        after.Caption(L.T("Improve instruction · also used by the “Improve” button", "Instrucción de mejora · también la usa el botón «Mejorar»"));
+        tbImprove = after.Add(new InputBox("", "", true), Ui.S(90), 0);
+        tbImprove.Text = cfg.ImproveInstruction();
+        AddCard(after);
+    }
+
+    void StoreDictationFields()
+    {
+        var d = cfg.Dictation;
+        if (tbDictModel != null) d.Model = string.IsNullOrWhiteSpace(tbDictModel.Text) ? Transcriber.Models[0] : tbDictModel.Text.Trim();
+        if (tbImprove != null)
+        {
+            string t = tbImprove.Text.Trim();
+            d.ImproveInstruction = t == AppConfig.DefaultImproveInstruction() ? "" : t;
+        }
+        testRec?.Dispose(); testRec = null;
+    }
+
+    // ------------------------------------------------------------ Updates card (General page)
+    void BuildUpdatesCard()
+    {
+        var up = new Card(CW);
+        up.Heading(L.T("Updates", "Actualizaciones"), L.F("You have Paster {0}.", "Tienes Paster {0}.", AppInfo.VersionText));
+        string[] modes = { "auto", "notify", "off" };
+        var seg = up.Add(new Segmented(new[] { L.T("Install automatically", "Instalar solas"), L.T("Ask me first", "Preguntarme antes"), L.T("Off", "Desactivadas") },
+            Math.Max(0, Array.IndexOf(modes, cfg.UpdateMode))), Ui.S(36), Ui.S(14), 0, Ui.S(520));
+        seg.Changed += () => { cfg.UpdateMode = modes[seg.Selected]; cfg.Save(); };
+        var check = new FlatBtn(PendingUpdate != null ? L.F("Update to {0}", "Actualizar a {0}", PendingUpdate.Version.ToString(3)) : L.T("Check for updates", "Buscar actualizaciones"),
+            PendingUpdate != null ? FlatBtn.Kinds.Primary : FlatBtn.Kinds.Secondary, "update");
+        var result = Ui.Lbl(Updater.Available ? "" : L.T("Updates are not configured in this build.", "Las actualizaciones no están configuradas en esta compilación."), Ui.F(9f), Ui.Muted);
+        check.Enabled = Updater.Available;
+        check.Click += async (_, _) =>
+        {
+            if (PendingUpdate != null) { UpdateFound?.Invoke(PendingUpdate); return; }
+            check.Enabled = false; result.ForeColor = Ui.Muted; result.Text = L.T("Checking…", "Buscando…");
+            try
+            {
+                var u = await Updater.CheckAsync();
+                cfg.LastUpdateCheckUtc = DateTime.UtcNow;
+                if (result.IsDisposed) return;
+                if (u == null) { result.ForeColor = Ui.AccentFg; result.Text = L.T("✓ You have the latest version.", "✓ Tienes la última versión."); }
+                else { PendingUpdate = u; result.Text = ""; UpdateFound?.Invoke(u); }
+            }
+            catch (Exception ex) { if (!result.IsDisposed) { result.ForeColor = Ui.Danger; result.Text = "✗ " + ex.Message; } }
+            finally { if (!check.IsDisposed) check.Enabled = true; }
+        };
+        var row = Ui.Row(Ui.Surface, check, result);
+        result.Size = new Size(Ui.S(420), check.Height);
+        up.Add(row, Ui.S(36), 0);
+        AddCard(up);
+    }
+}
+
+// ---------------------------------------------------------------- small views
+
+class NavItem : Painted
+{
+    readonly string glyph;
+    bool selected;
+    public NavItem(string text, string glyph) { Text = text; this.glyph = glyph; Cursor = Cursors.Hand; }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Selected { get => selected; set { selected = value; Invalidate(); } }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var r = new Rectangle(0, 0, Width, Height);
+        if (selected) Ui.FillRound(g, Ui.Dark ? Ui.Surface2 : Ui.Surface, r, Ui.S(8));
+        else if (hover) Ui.FillRound(g, Ui.Dark ? Ui.Surface : Ui.Hover, r, Ui.S(8));
+        if (selected) Ui.FillRound(g, Ui.Accent, new Rectangle(0, Ui.S(10), Ui.S(3), Height - Ui.S(20)), Ui.S(2));
+        Ui.Glyph(g, glyph, 10.5f, selected ? Ui.AccentFg : Ui.Muted, new Rectangle(Ui.S(12), 0, Ui.S(24), Height));
+        TextRenderer.DrawText(g, Text, selected ? Ui.Semi(10f) : Ui.F(10f), new Rectangle(Ui.S(44), 0, Width - Ui.S(48), Height),
+            selected ? Ui.Text : Ui.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+    }
+}
+
+class ProviderTile : Painted
+{
+    readonly string id;
+    readonly bool selected;
+    public ProviderTile(string id, bool selected) { this.id = id; this.selected = selected; Cursor = Cursors.Hand; }
+
+    /// <summary>Real provider logo (Simple Icons) + brand background and logo color.</summary>
+    static (string Logo, Color Back, Color Fore) Badge(string id) => id switch
+    {
+        "chatgpt" => ("brand-openai", Color.FromArgb(16, 163, 127), Color.White),
+        "openai" => ("brand-openai", Color.FromArgb(10, 10, 10), Color.White),
+        "openrouter" => ("brand-openrouter", Color.FromArgb(100, 103, 242), Color.White),
+        "anthropic" => ("brand-claude", Color.FromArgb(217, 119, 87), Color.White),
+        "ollama" => ("brand-ollama", Color.White, Color.Black),
+        _ => (Ui.GCode, Ui.Accent, Color.White),
+    };
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var r = new Rectangle(0, 0, Width, Height);
+        Ui.FillRound(g, selected || hover ? Ui.Surface2 : Ui.Surface, r, Ui.S(12));
+        Ui.DrawRound(g, selected ? Ui.Accent : hover ? Ui.Faint : Ui.Border, r, Ui.S(12), selected ? 2f : 1f);
+        var (logo, back, fore) = Badge(id);
+        var b = new Rectangle(Ui.S(14), (Height - Ui.S(40)) / 2, Ui.S(40), Ui.S(40));
+        Ui.FillRound(g, back, b, Ui.S(10));
+        if (back.GetBrightness() > 0.9f || back.GetBrightness() < 0.06f) Ui.DrawRound(g, Ui.Border, b, Ui.S(10));
+        int ip = Ui.S(22);
+        Icons.Draw(g, logo, new RectangleF(b.X + (b.Width - ip) / 2f, b.Y + (b.Height - ip) / 2f, ip, ip), fore);
+        int x = b.Right + Ui.S(12);
+        TextRenderer.DrawText(g, AppConfig.ShortName(id), Ui.Semi(10.5f), new Rectangle(x, Ui.S(14), Width - x - Ui.S(30), Ui.S(22)), Ui.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, AppConfig.Describe(id), Ui.F(8.5f), new Rectangle(x, Ui.S(37), Width - x - Ui.S(10), Ui.S(36)), Ui.Muted, TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        if (selected)
+            Ui.Glyph(g, Ui.GAccept, 10f, Ui.AccentFg, new Rectangle(Width - Ui.S(30), Ui.S(8), Ui.S(22), Ui.S(22)));
+    }
+}
+
+class AccountView : Painted
+{
+    readonly ChatGptTokens? t;
+    Image? photo;
+    public AccountView(ChatGptTokens? t) { this.t = t; }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Image? Photo { get => photo; set { photo = value; Invalidate(); } }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var av = new Rectangle(0, (Height - Ui.S(44)) / 2, Ui.S(44), Ui.S(44));
+        using (var b = new SolidBrush(t == null ? Ui.Surface2 : Ui.AccentDim)) g.FillEllipse(b, av);
+        int x = av.Right + Ui.S(14);
+        if (t == null)
+        {
+            Ui.Glyph(g, Ui.GContact, 11f, Ui.Muted, av);
+            TextRenderer.DrawText(g, L.T("Not signed in", "Sin iniciar sesión"), Ui.Semi(10.5f), new Point(x, av.Y + Ui.S(2)), Ui.Text);
+            TextRenderer.DrawText(g, L.T("Sign in to use your ChatGPT plan.", "Inicia sesión para usar tu plan de ChatGPT."), Ui.F(9f), new Point(x, av.Y + Ui.S(23)), Ui.Muted);
+            return;
+        }
+        string email = string.IsNullOrEmpty(t.Email) ? "ChatGPT" : t.Email;
+        if (photo != null)
+        {
+            using var clip = new System.Drawing.Drawing2D.GraphicsPath();
+            clip.AddEllipse(av);
+            var st = g.Save();
+            g.SetClip(clip);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(photo, av);
+            g.Restore(st);
+            using var ring = new Pen(Ui.Border, Ui.K);
+            g.DrawEllipse(ring, av);
+        }
+        else
+            TextRenderer.DrawText(g, email[..1].ToUpperInvariant(), Ui.Semi(13f), av, Ui.AccentFg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, email, Ui.Semi(10.5f), new Point(x, av.Y + Ui.S(2)), Ui.Text);
+        if (!string.IsNullOrEmpty(t.Plan))
+        {
+            string plan = t.Plan.ToUpperInvariant();
+            var sz = TextRenderer.MeasureText(g, plan, Ui.Semi(7.5f));
+            var pr = new Rectangle(x, av.Y + Ui.S(25), sz.Width + Ui.S(8), Ui.S(18));
+            Ui.FillRound(g, Ui.AccentDim, pr, Ui.S(9));
+            TextRenderer.DrawText(g, plan, Ui.Semi(7.5f), pr, Ui.AccentFg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            x = pr.Right + Ui.S(8);
+        }
+        TextRenderer.DrawText(g, L.T("● Connected", "● Conectado"), Ui.F(9f), new Point(x, av.Y + Ui.S(25)), Ui.AccentFg);
+    }
+}
+
+class Steps : Painted
+{
+    readonly string[] lines;
+    public Steps(string[] lines) { this.lines = lines; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int rowH = Ui.S(36);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int cy = i * rowH + rowH / 2;
+            var c = new Rectangle(0, cy - Ui.S(12), Ui.S(24), Ui.S(24));
+            using (var b = new SolidBrush(Ui.AccentDim)) g.FillEllipse(b, c);
+            Ui.DrawCentered(g, (i + 1).ToString(), 8.5f, Ui.AccentFg, c);
+            TextRenderer.DrawText(g, lines[i], Ui.F(9.5f), new Rectangle(Ui.S(36), cy - Ui.S(12), Width - Ui.S(36), Ui.S(24)), Ui.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        }
+    }
+}
+
+/// <summary>"Made with ♥ by David Rumbaut Torres" with a red heart.</summary>
+class MadeWith : Painted
+{
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var f = Ui.Semi(10.5f);
+        const TextFormatFlags fl = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.Left;
+        string a = L.T("Made with ", "Creado con "), heart = "♥", b = L.T(" by ", " por "), name = "David Rumbaut Torres";
+        int x = 0;
+        void Part(string t, Font font, Color c)
+        {
+            TextRenderer.DrawText(g, t, font, new Rectangle(x, 0, Width - x, Height), c, fl);
+            x += TextRenderer.MeasureText(g, t, font, Size.Empty, fl).Width;
+        }
+        Part(a, f, Ui.Text);
+        Part(heart, Ui.F(12f), Color.FromArgb(239, 68, 68));
+        Part(b, f, Ui.Text);
+        Part(name, f, Ui.AccentFg);
+    }
+}
+
+/// <summary>Numbered (or check-marked) list of title + description, with wrapping and a connecting line.</summary>
+class GuideSteps : Painted
+{
+    readonly (string Title, string Body)[] items;
+    readonly bool checks;
+    public GuideSteps((string, string)[] items, bool checks) { this.items = items; this.checks = checks; }
+
+    const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.Left | TextFormatFlags.NoPrefix;
+    static int Gap => Ui.S(16);
+    static int Indent => Ui.S(44);
+
+    static (int title, int body) Heights((string Title, string Body) it, int width)
+    {
+        int tw = width - Indent;
+        int t = TextRenderer.MeasureText(it.Title, Ui.Semi(10f), new Size(tw, 0), Wrap).Height;
+        int b = TextRenderer.MeasureText(it.Body, Ui.F(9f), new Size(tw, 0), Wrap).Height;
+        return (t, b);
+    }
+
+    public static int Measure((string, string)[] items, int width)
+    {
+        int h = 0;
+        foreach (var it in items) { var (t, b) = Heights(it, width); h += Math.Max(Ui.S(28), t + Ui.S(2) + b) + Gap; }
+        return h - Gap + Ui.S(2);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int y = 0, d = Ui.S(28), tw = Width - Indent;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var (t, b) = Heights(items[i], Width);
+            int h = Math.Max(d, t + Ui.S(2) + b);
+            if (!checks && i < items.Length - 1)
+                using (var pen = new Pen(Ui.Border, Ui.S(2))) g.DrawLine(pen, d / 2f, y + d + Ui.S(4), d / 2f, y + h + Gap - Ui.S(4));
+            var c = new Rectangle(0, y, d, d);
+            using (var br = new SolidBrush(checks ? Ui.AccentDim : Ui.Accent)) g.FillEllipse(br, c);
+            if (checks) Ui.Glyph(g, Ui.GAccept, 9f, Ui.AccentFg, c);
+            else Ui.DrawCentered(g, (i + 1).ToString(), 9f, Color.White, c);
+            TextRenderer.DrawText(g, items[i].Title, Ui.Semi(10f), new Rectangle(Indent, y + Ui.S(3), tw, t), Ui.Text, Wrap);
+            TextRenderer.DrawText(g, items[i].Body, Ui.F(9f), new Rectangle(Indent, y + Ui.S(5) + t, tw, b), Ui.Muted, Wrap);
+            y += h + Gap;
+        }
+    }
+}
+
+/// <summary>Small profile of the creator: initials avatar, name and a one-line description.</summary>
+class CreatorView : Painted
+{
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int d = Ui.S(52);
+        var av = new Rectangle(0, (Height - d) / 2, d, d);
+        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(av, Ui.AccentHover, Ui.Accent, 90f)) g.FillEllipse(b, av);
+        Ui.DrawCentered(g, "DR", 12f, Color.White, av);
+        int x = av.Right + Ui.S(16), tw = Width - x;
+        TextRenderer.DrawText(g, "David Rumbaut Torres", Ui.Semi(11f), new Rectangle(x, av.Y + Ui.S(2), tw, Ui.S(24)), Ui.Text, TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, L.T("Creator of Paster · Support specialist and developer",
+                                     "Creador de Paster · Especialista de soporte y desarrollador"),
+            Ui.F(9f), new Rectangle(x, av.Y + Ui.S(26), tw, Ui.S(40)), Ui.Muted, TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+    }
+}

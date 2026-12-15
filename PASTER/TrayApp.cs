@@ -1,0 +1,351 @@
+namespace Paster;
+
+class TrayApp : ApplicationContext
+{
+    public static readonly Icon AppIcon = LoadIcon(new Size(Ui.S(32), Ui.S(32)));
+    static readonly Icon TrayIcon = LoadIcon(SystemInformation.SmallIconSize);
+
+    /// <summary>Signalled by a second launch of Paster (show settings) and by the installer (quit).</summary>
+    public const string ShowEventName = "Paster.Show", QuitEventName = "Paster.Quit";
+    const int DictationHotkeyId = 1000;
+
+    readonly AppConfig cfg = AppConfig.Load();
+    readonly NotifyIcon tray;
+    readonly HotkeyWindow hotkeys = new();
+    readonly DoubleCtrlTap doubleCtrl = new();
+    readonly SynchronizationContext ui;
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 30 * 60 * 1000 };
+    readonly List<RegisteredWaitHandle> waits = new();
+    Widget? widget;
+    ActionPopup? popup;
+    DictationPopup? dictation;
+    SettingsForm? settings;
+    UpdateDialog? updateDialog;
+    UpdateInfo? pendingUpdate;
+    string? downloadedSetup;
+    bool busy, checking, balloonIsUpdate;
+
+    public TrayApp()
+    {
+        ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        tray = new NotifyIcon { Icon = TrayIcon, Text = "Paster", Visible = true };
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenSettings(); };
+        tray.BalloonTipClicked += (_, _) => { if (balloonIsUpdate && pendingUpdate != null) ShowUpdateDialog(pendingUpdate); };
+        doubleCtrl.Fired += () => { if (settings == null) Trigger(null); };
+        hotkeys.Pressed += id =>
+        {
+            if (id == DictationHotkeyId) ToggleDictation();
+            else Trigger(id == 0 ? null : (id - 1 < cfg.Prompts.Count ? cfg.Prompts[id - 1] : null));
+        };
+
+        ListenForSignals();
+        Apply();
+        Startup.Repair();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemTheme;
+        Log.Info($"started {AppInfo.VersionText} lang={L.Lang}");
+
+        bool needsSetup = cfg.Provider == "chatgpt" ? cfg.ChatGpt == null : string.IsNullOrEmpty(cfg.P().ApiKeyEnc) && cfg.Provider != "ollama";
+        if (needsSetup) OpenSettings();
+        else Balloon(2500, L.T("Paster is running", "Paster está activo"),
+            L.F("Select text and press {0} or click the floating button.", "Selecciona texto y pulsa {0} o haz clic en el botón flotante.", HotkeyText.Display(cfg.MainHotkey)), ToolTipIcon.None);
+
+        // updates: first check shortly after start, then every few hours
+        updateTimer.Tick += async (_, _) => await CheckForUpdates(false);
+        updateTimer.Start();
+        var first = new System.Windows.Forms.Timer { Interval = 15000 };
+        first.Tick += async (_, _) => { first.Dispose(); await CheckForUpdates(false); };
+        first.Start();
+    }
+
+    void Balloon(int ms, string title, string text, ToolTipIcon icon, bool isUpdate = false)
+    {
+        balloonIsUpdate = isUpdate;
+        tray.ShowBalloonTip(ms, title, text, icon);
+    }
+
+    /// <summary>Named events let a second Paster.exe bring up settings and let the installer close Paster gracefully.</summary>
+    void ListenForSignals()
+    {
+        void On(string name, Action a)
+        {
+            var ev = new EventWaitHandle(false, EventResetMode.AutoReset, name);
+            waits.Add(ThreadPool.RegisterWaitForSingleObject(ev, (_, _) => ui.Post(_ => a(), null), null, -1, false));
+        }
+        On(ShowEventName, () => OpenSettings());
+        On(QuitEventName, Exit);
+    }
+
+    /// <summary>Follows Windows light/dark changes when the theme is "system".</summary>
+    void OnSystemTheme(object? s, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (cfg.Theme != "system") return;
+        bool was = Ui.Dark;
+        Ui.SetTheme("system");
+        if (was == Ui.Dark) return;
+        popup?.Close();
+        if (settings != null) { int page = settings.Page; settings.Close(); OpenSettings(page); }
+        else Apply();
+    }
+
+    void BuildMenu()
+    {
+        var menu = Ui.Menu();
+        menu.Items.Add(new ToolStripMenuItem(L.F("Open Paster   ({0})", "Abrir Paster   ({0})", HotkeyText.Display(cfg.MainHotkey)), null, (_, _) => Trigger(null)));
+        if (cfg.Dictation.Enabled)
+            menu.Items.Add(new ToolStripMenuItem(string.IsNullOrEmpty(cfg.Dictation.Hotkey) ? L.T("Dictate", "Dictar") : L.F("Dictate   ({0})", "Dictar   ({0})", HotkeyText.Display(cfg.Dictation.Hotkey)), null, (_, _) => ToggleDictation()));
+        menu.Items.Add(new ToolStripMenuItem(L.T("Settings…", "Configuración…"), null, (_, _) => OpenSettings()));
+        menu.Items.Add(new ToolStripMenuItem(L.T("Show floating widget", "Mostrar widget flotante"), null, (_, _) => { cfg.ShowWidget = !cfg.ShowWidget; cfg.Save(); Apply(); }) { Checked = cfg.ShowWidget });
+        if (pendingUpdate != null)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            var u = pendingUpdate;
+            menu.Items.Add(new ToolStripMenuItem(L.F("Update to {0}…", "Actualizar a {0}…", u.Version.ToString(3)), null, (_, _) => ShowUpdateDialog(u)) { ForeColor = Ui.AccentFg });
+        }
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem(L.T("Quit", "Salir"), null, (_, _) => Exit()));
+        var old = tray.ContextMenuStrip;
+        tray.ContextMenuStrip = menu;
+        old?.Dispose();
+        tray.Text = L.T("Paster: AI writing assistant", "Paster: asistente de escritura con IA");
+    }
+
+    void Apply()
+    {
+        BuildMenu();
+        var failed = new List<string>();
+        hotkeys.Clear();
+        doubleCtrl.Enabled = cfg.MainHotkey == HotkeyText.DoubleCtrl;
+        if (!doubleCtrl.Enabled && !hotkeys.Register(0, cfg.MainHotkey)) failed.Add(cfg.MainHotkey);
+        for (int i = 0; i < cfg.Prompts.Count; i++)
+            if (!string.IsNullOrEmpty(cfg.Prompts[i].Hotkey) && !hotkeys.Register(i + 1, cfg.Prompts[i].Hotkey))
+                failed.Add($"{cfg.Prompts[i].Hotkey} ({cfg.Prompts[i].Name})");
+        if (cfg.Dictation.Enabled && !string.IsNullOrEmpty(cfg.Dictation.Hotkey) && !hotkeys.Register(DictationHotkeyId, cfg.Dictation.Hotkey))
+            failed.Add($"{cfg.Dictation.Hotkey} ({L.T("Dictation", "Dictado")})");
+        if (failed.Count > 0)
+            Balloon(4000, L.T("Shortcuts unavailable", "Atajos no disponibles"),
+                L.T("Already used by another program: ", "Ya los usa otro programa: ") + string.Join(", ", failed), ToolTipIcon.Warning);
+
+        // recreate the widget so its menu follows the language
+        widget?.Close(); widget = null;
+        if (cfg.ShowWidget)
+        {
+            widget = new Widget(cfg);
+            widget.Clicked += () => Trigger(null);
+            widget.DictateRequested += ToggleDictation;
+            widget.SettingsRequested += OpenSettings;
+            widget.HideRequested += () => { cfg.ShowWidget = false; cfg.Save(); Apply(); };
+            widget.Show();
+        }
+    }
+
+    async void Trigger(PromptItem? direct)
+    {
+        if (busy || dictation != null) return;
+        busy = true;
+        try
+        {
+            popup?.Close();
+            var target = Native.GetForegroundWindow();
+            string text = await TextGrabber.CaptureSelectionAsync();
+            if (direct != null && string.IsNullOrWhiteSpace(text))
+            {
+                Balloon(2000, "Paster", L.F("Select some text first for “{0}”.", "Selecciona primero el texto para «{0}».", direct.Name), ToolTipIcon.None);
+                return;
+            }
+            popup = new ActionPopup(cfg, target, text) { AutoAcceptRequested = direct != null };
+            popup.SettingsRequested += OpenSettings;
+            popup.FormClosed += (s, _) => { if (popup == s) popup = null; MaybeInstallUpdate(); };
+            popup.Show();
+            if (direct != null) popup.Run(direct.Instruction, direct.Name);
+        }
+        catch (Exception ex) { Log.Error("trigger", ex); Balloon(3000, "Paster", ex.Message, ToolTipIcon.Error); }
+        finally { busy = false; }
+    }
+
+    /// <summary>Dictation hotkey: first press starts recording, second press transcribes.</summary>
+    void ToggleDictation()
+    {
+        if (dictation != null)
+        {
+            if (dictation.IsRecording) dictation.Finish(); else dictation.Activate();
+            return;
+        }
+        if (!cfg.Dictation.Enabled || settings != null) return;
+        popup?.Close();
+        var target = Native.GetForegroundWindow();
+        dictation = new DictationPopup(cfg, target);
+        dictation.FormClosed += (_, _) => { dictation = null; MaybeInstallUpdate(); };
+        dictation.Show();
+    }
+
+    void OpenSettings() => OpenSettings(0);
+
+    void OpenSettings(int page)
+    {
+        if (settings != null) { settings.Activate(); return; }
+        hotkeys.Clear(); // so shortcuts can be typed inside the settings window
+        doubleCtrl.Enabled = false;
+        settings = new SettingsForm(cfg, page) { PendingUpdate = pendingUpdate };
+        settings.FormClosed += (_, _) => { settings = null; Apply(); MaybeInstallUpdate(); };
+        settings.LanguageChanged += () =>
+        {
+            var old = settings; var loc = old?.Location; int pg = old?.Page ?? 3;
+            settings = null;
+            old?.Close();
+            OpenSettings(pg);
+            if (loc != null && settings != null) { settings.StartPosition = FormStartPosition.Manual; settings.Location = loc.Value; }
+        };
+        settings.UpdateFound += u => { pendingUpdate = u; BuildMenu(); ShowUpdateDialog(u); };
+        settings.Show();
+        settings.Activate();
+    }
+
+    // ------------------------------------------------------------------ updates
+    async Task CheckForUpdates(bool force)
+    {
+        if (checking || !Updater.Available || cfg.UpdateMode == "off" && !force) return;
+        if (!force && DateTime.UtcNow - cfg.LastUpdateCheckUtc < TimeSpan.FromHours(6) && pendingUpdate == null)
+            return;
+        checking = true;
+        try
+        {
+            var u = await Updater.CheckAsync();
+            cfg.LastUpdateCheckUtc = DateTime.UtcNow; cfg.Save();
+            if (u == null || u.Version.ToString(3) == cfg.SkippedVersion) return;
+            bool isNew = pendingUpdate?.Version != u.Version;
+            pendingUpdate = u;
+            BuildMenu();
+            if (cfg.UpdateMode == "auto")
+            {
+                if (downloadedSetup == null)
+                {
+                    downloadedSetup = await Updater.DownloadAsync(u, null, CancellationToken.None);
+                    Log.Info($"update {u.Version} downloaded");
+                }
+                MaybeInstallUpdate();
+            }
+            else if (isNew)
+                Balloon(8000, L.F("Paster {0} is available", "Paster {0} está disponible", u.Version.ToString(3)),
+                    L.T("Click here to see what's new and update.", "Haz clic aquí para ver las novedades y actualizar."), ToolTipIcon.Info, true);
+        }
+        catch (Exception ex) { Log.Error("update check", ex); }
+        finally { checking = false; }
+    }
+
+    /// <summary>Automatic mode: install the downloaded update only while the user is not using Paster.</summary>
+    void MaybeInstallUpdate()
+    {
+        if (downloadedSetup == null || cfg.UpdateMode != "auto" || busy || popup != null || dictation != null || settings != null || updateDialog != null) return;
+        var file = downloadedSetup;
+        downloadedSetup = null;
+        try { Updater.LaunchInstaller(file, silent: true); Exit(); }
+        catch (Exception ex) { Log.Error("auto update", ex); }
+    }
+
+    void ShowUpdateDialog(UpdateInfo u)
+    {
+        if (updateDialog != null) { updateDialog.Activate(); return; }
+        updateDialog = new UpdateDialog(cfg, u);
+        updateDialog.FormClosed += (_, _) => { updateDialog = null; BuildMenu(); };
+        updateDialog.InstallReady += file =>
+        {
+            try { Updater.LaunchInstaller(file, silent: false); Exit(); }
+            catch (Exception ex) { Log.Error("launch installer", ex); MessageBox.Show(ex.Message, "Paster", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        };
+        updateDialog.Show();
+    }
+
+    void Exit()
+    {
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemTheme;
+        foreach (var w in waits) w.Unregister(null);
+        updateTimer.Dispose();
+        doubleCtrl.Dispose();
+        hotkeys.Clear();
+        hotkeys.DestroyHandle();
+        tray.Visible = false;
+        dictation?.Close();
+        popup?.Close();
+        settings?.Close();
+        widget?.Close();
+        Log.Info("exit");
+        ExitThread();
+    }
+
+    static Icon LoadIcon(Size size)
+    {
+        using var s = typeof(TrayApp).Assembly.GetManifestResourceStream("app.ico")!;
+        return new Icon(s, size);
+    }
+}
+
+/// <summary>Hidden window that receives WM_HOTKEY for the global shortcuts.</summary>
+class HotkeyWindow : NativeWindow
+{
+    readonly List<int> ids = new();
+    public event Action<int>? Pressed;
+
+    public HotkeyWindow() => CreateHandle(new CreateParams());
+
+    public bool Register(int id, string hotkey)
+    {
+        if (!HotkeyText.TryParse(hotkey, out var mods, out var key)) return false;
+        if (!Native.RegisterHotKey(Handle, id, mods | Native.MOD_NOREPEAT, (uint)key)) return false;
+        ids.Add(id);
+        return true;
+    }
+
+    public void Clear()
+    {
+        foreach (var id in ids) Native.UnregisterHotKey(Handle, id);
+        ids.Clear();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == Native.WM_HOTKEY) Pressed?.Invoke(m.WParam.ToInt32());
+        base.WndProc(ref m);
+    }
+}
+
+/// <summary>"Start with Windows" (HKCU Run key).</summary>
+static class Startup
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static string Command => $"\"{Environment.ProcessPath}\"";
+
+    public static bool IsEnabled
+    {
+        get
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey);
+            return k?.GetValue("Paster") != null;
+        }
+    }
+
+    public static void Set(bool on)
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true);
+            if (k == null) return;
+            if (on) k.SetValue("Paster", Command);
+            else if (k.GetValue("Paster") != null) k.DeleteValue("Paster");
+        }
+        catch (Exception ex) { Log.Error("startup", ex); }
+    }
+
+    /// <summary>If Paster was moved (e.g. now installed), point the startup entry at this copy.</summary>
+    public static void Repair()
+    {
+        try
+        {
+            // only the installed copy claims the entry (a development build must not steal it)
+            string programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+            if (Environment.ProcessPath?.StartsWith(programs, StringComparison.OrdinalIgnoreCase) != true) return;
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true);
+            if (k?.GetValue("Paster") is string v && !string.Equals(v, Command, StringComparison.OrdinalIgnoreCase)) k.SetValue("Paster", Command);
+        }
+        catch { }
+    }
+}

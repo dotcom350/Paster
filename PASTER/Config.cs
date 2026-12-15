@@ -1,0 +1,318 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Paster;
+
+public class PromptItem
+{
+    public string Name { get; set; } = "";
+    public string Instruction { get; set; } = "";
+    public string Hotkey { get; set; } = "";
+    /// <summary>Id of a built-in action ("" for actions the user created).</summary>
+    public string BuiltIn { get; set; } = "";
+}
+
+public class ProviderSettings
+{
+    public string Model { get; set; } = "";
+    public string ApiKeyEnc { get; set; } = "";
+    public string BaseUrl { get; set; } = "";
+}
+
+public class ChatGptTokens
+{
+    public string AccessEnc { get; set; } = "";
+    public string RefreshEnc { get; set; } = "";
+    public string AccountId { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Plan { get; set; } = "";
+    public DateTime ExpiresUtc { get; set; }
+}
+
+public class DictationSettings
+{
+    public bool Enabled { get; set; } = true;
+    public string Hotkey { get; set; } = "Ctrl+Alt+D";
+    /// <summary>"auto" (ChatGPT session if signed in, else OpenAI key), "chatgpt" or "openai".</summary>
+    public string Engine { get; set; } = "auto";
+    public string Model { get; set; } = "gpt-4o-transcribe";
+    /// <summary>OpenAI key used only for dictation. Empty = reuse the key of the OpenAI provider.</summary>
+    public string ApiKeyEnc { get; set; } = "";
+    /// <summary>Spoken language hint (ISO code) or "" to detect automatically.</summary>
+    public string Language { get; set; } = "";
+    /// <summary>-1 = Windows default microphone.</summary>
+    public int Device { get; set; } = -1;
+    /// <summary>Paste the transcript right away instead of showing it for review.</summary>
+    public bool AutoInsert { get; set; } = false;
+    /// <summary>Run the "improve" instruction automatically after transcribing.</summary>
+    public bool AutoImprove { get; set; } = false;
+    public string ImproveInstruction { get; set; } = "";
+}
+
+public class AppConfig
+{
+    /// <summary>Bumped when stored settings need migrating.</summary>
+    public int ConfigVersion { get; set; }
+    /// <summary>"system" or a language code from L.Supported.</summary>
+    public string Language { get; set; } = L.System;
+    public string Theme { get; set; } = "system";
+    public string Provider { get; set; } = "chatgpt";
+    public Dictionary<string, ProviderSettings> Providers { get; set; } = new();
+    public string ReasoningEffort { get; set; } = "low";
+    public string MainHotkey { get; set; } = "Ctrl+Alt+Space";
+    public bool ShowWidget { get; set; } = true;
+    public int WidgetX { get; set; } = -1;
+    public int WidgetY { get; set; } = -1;
+    public bool AutoReplace { get; set; } = false;
+    public ChatGptTokens? ChatGpt { get; set; }
+    public List<PromptItem> Prompts { get; set; } = DefaultPrompts();
+    public DictationSettings Dictation { get; set; } = new();
+    /// <summary>"notify" (ask), "auto" (download and install by itself) or "off".</summary>
+    public string UpdateMode { get; set; } = "notify";
+    public string SkippedVersion { get; set; } = "";
+    public DateTime LastUpdateCheckUtc { get; set; }
+
+    const int CurrentVersion = 2;
+
+    public static readonly string[] ProviderIds = { "chatgpt", "openai", "openrouter", "anthropic", "ollama", "custom" };
+
+    public static string ShortName(string p) => p switch
+    {
+        "chatgpt" => "ChatGPT", "openai" => "OpenAI", "openrouter" => "OpenRouter", "anthropic" => "Claude",
+        "ollama" => "Ollama", _ => L.T("Custom", "Personalizado")
+    };
+
+    public static string Describe(string p) => p switch
+    {
+        "chatgpt" => L.T("Your Plus/Pro plan · no API key", "Tu plan Plus/Pro · sin clave API"),
+        "openai" => L.T("Pay as you go with an API key", "Pago por uso con clave API"),
+        "openrouter" => L.T("Any model, one API key", "Cualquier modelo con una clave"),
+        "anthropic" => L.T("Claude models · API key", "Modelos Claude · clave API"),
+        "ollama" => L.T("Local models, works offline", "Modelos locales, sin internet"),
+        _ => L.T("Any OpenAI-compatible API", "Cualquier API compatible con OpenAI"),
+    };
+
+    public static string DefaultModel(string p) => p switch
+    {
+        "chatgpt" => "gpt-6-luna",
+        "openai" => "gpt-5-mini",
+        "openrouter" => "openai/gpt-5-mini",
+        "anthropic" => "claude-haiku-5-5",
+        "ollama" => "llama3.2",
+        _ => ""
+    };
+
+    public static string DefaultBaseUrl(string p) => p switch
+    {
+        "openai" => "https://api.openai.com/v1",
+        "openrouter" => "https://openrouter.ai/api/v1",
+        "anthropic" => "https://api.anthropic.com/v1",
+        "ollama" => "http://localhost:11434/v1",
+        _ => ""
+    };
+
+    public ProviderSettings P(string? id = null)
+    {
+        id ??= Provider;
+        if (!Providers.TryGetValue(id, out var s))
+        {
+            s = new ProviderSettings { Model = DefaultModel(id), BaseUrl = DefaultBaseUrl(id) };
+            Providers[id] = s;
+        }
+        return s;
+    }
+
+    public static string DefaultImproveInstruction() => L.T(
+        "Clean up this dictated text: add punctuation and capitals, fix grammar, remove filler words and repetitions. Keep the meaning, the tone and the language.",
+        "Limpia este texto dictado: añade puntuación y mayúsculas, corrige la gramática y quita muletillas y repeticiones. Mantén el significado, el tono y el idioma.");
+
+    /// <summary>Improve instruction in the current language unless the user wrote their own.</summary>
+    public string ImproveInstruction()
+    {
+        var d = Dictation.ImproveInstruction;
+        return string.IsNullOrWhiteSpace(d) ? DefaultImproveInstruction() : d;
+    }
+
+    record Def(string Id, string En, string Es, string IEn, string IEs, string Key = "");
+
+    /// <summary>Built-in actions. They follow the UI language unless the user edited them.</summary>
+    static readonly Def[] Defs =
+    {
+        new("fix", "Fix spelling & grammar", "Corregir ortografía y gramática",
+            "Fix all spelling, grammar and punctuation mistakes. Do not change the meaning, tone or language.",
+            "Corrige todos los errores de ortografía, gramática y puntuación. No cambies el significado, el tono ni el idioma.", "Ctrl+Alt+G"),
+        new("rephrase", "Rephrase", "Reformular",
+            "Rephrase the text to improve clarity and flow while keeping the meaning.",
+            "Reformula el texto para que sea más claro y fluido, manteniendo el significado."),
+        new("professional", "Make it professional", "Más profesional",
+            "Rewrite the text in a professional, polished tone.",
+            "Reescribe el texto con un tono profesional y cuidado."),
+        new("friendly", "Make it friendly", "Más amigable",
+            "Rewrite the text in a warm, friendly and casual tone.",
+            "Reescribe el texto con un tono cálido, amigable y cercano."),
+        new("persuasive", "Make it persuasive", "Más persuasivo",
+            "Rewrite the text to be more persuasive and convincing.",
+            "Reescribe el texto para que sea más persuasivo y convincente."),
+        new("shorter", "Make it shorter", "Más corto",
+            "Make the text shorter and more concise, keeping the key points.",
+            "Haz el texto más corto y conciso, manteniendo las ideas clave."),
+        new("longer", "Make it longer", "Más largo",
+            "Expand the text with more detail while keeping the same tone.",
+            "Amplía el texto con más detalle manteniendo el mismo tono."),
+        new("simplify", "Simplify", "Simplificar",
+            "Simplify the text so anyone can understand it. Use short sentences and plain words.",
+            "Simplifica el texto para que cualquiera lo entienda. Usa frases cortas y palabras sencillas."),
+        new("summary", "Summarize as bullets", "Resumir en viñetas",
+            "Summarize the text as a concise bullet list (use '- ' bullets).",
+            "Resume el texto en una lista breve de viñetas (usa viñetas '- ')."),
+        new("to-en", "Translate to English", "Traducir al inglés",
+            "Translate the text to English.", "Traduce el texto al inglés.", "Ctrl+Alt+E"),
+        new("to-es", "Translate to Spanish", "Traducir al español",
+            "Translate the text to Spanish.", "Traduce el texto al español."),
+        new("reply", "Reply to this message", "Responder a este mensaje",
+            "Write a good reply to this message, in the same language, ready to send.",
+            "Escribe una buena respuesta a este mensaje, en el mismo idioma, lista para enviar."),
+        new("code", "Fix code", "Corregir código",
+            "Fix bugs and errors in this code. Return only the corrected code without markdown fences.",
+            "Corrige los fallos y errores de este código. Devuelve solo el código corregido, sin bloques markdown."),
+    };
+
+    public static List<PromptItem> DefaultPrompts() =>
+        Defs.Select(d => new PromptItem { BuiltIn = d.Id, Name = L.T(d.En, d.Es), Instruction = L.T(d.IEn, d.IEs), Hotkey = d.Key }).ToList();
+
+    /// <summary>Puts built-in actions in the current language. Names/instructions the user changed are kept.</summary>
+    public void LocalizePrompts()
+    {
+        foreach (var p in Prompts)
+        {
+            var d = p.BuiltIn != "" ? Defs.FirstOrDefault(x => x.Id == p.BuiltIn)
+                                    : Defs.FirstOrDefault(x => L.Variants(x.En, x.Es).Contains(p.Name));
+            if (d == null) continue;
+            p.BuiltIn = d.Id;
+            if (L.Variants(d.En, d.Es).Contains(p.Name)) p.Name = L.T(d.En, d.Es);
+            if (L.Variants(d.IEn, d.IEs).Contains(p.Instruction)) p.Instruction = L.T(d.IEn, d.IEs);
+        }
+        // the improve instruction follows the language too, unless it was customised
+        if (L.Variants(DefaultImproveInstructionEn, DefaultImproveInstructionEs).Contains(Dictation.ImproveInstruction))
+            Dictation.ImproveInstruction = "";
+    }
+
+    static string DefaultImproveInstructionEn => "Clean up this dictated text: add punctuation and capitals, fix grammar, remove filler words and repetitions. Keep the meaning, the tone and the language.";
+    static string DefaultImproveInstructionEs => "Limpia este texto dictado: añade puntuación y mayúsculas, corrige la gramática y quita muletillas y repeticiones. Mantén el significado, el tono y el idioma.";
+
+    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Paster");
+    static string FilePath => Path.Combine(Dir, "config.json");
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static AppConfig Load()
+    {
+        AppConfig c;
+        try
+        {
+            c = File.Exists(FilePath) ? JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(FilePath)) ?? new AppConfig() : Fresh();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("config load", ex);
+            // keep the broken file for inspection instead of silently overwriting it
+            try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
+            c = Fresh();
+        }
+        if (c.ConfigVersion < 2)
+        {
+            // Before 1.4 "en" was the default, not a choice: follow Windows from now on.
+            if (c.Language == "en") c.Language = L.System;
+            c.Dictation ??= new DictationSettings();
+        }
+        c.ConfigVersion = CurrentVersion;
+        L.Lang = c.Language;
+        Ui.SetTheme(c.Theme);
+        c.LocalizePrompts();
+        return c;
+    }
+
+    static AppConfig Fresh()
+    {
+        L.Lang = L.System; // so the default actions are created in the user's language
+        return new AppConfig { ConfigVersion = CurrentVersion };
+    }
+
+    readonly object saveLock = new();
+
+    /// <summary>Writes to a temp file first, so a crash never leaves a half-written config.</summary>
+    public void Save()
+    {
+        lock (saveLock)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                string tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+                File.Move(tmp, FilePath, true);
+            }
+            catch (Exception ex) { Log.Error("config save", ex); }
+        }
+    }
+}
+
+/// <summary>Secrets are encrypted with Windows DPAPI: only this Windows user can read them.</summary>
+static class Secret
+{
+    public static string Protect(string plain)
+    {
+        if (string.IsNullOrEmpty(plain)) return "";
+        return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), null, DataProtectionScope.CurrentUser));
+    }
+
+    public static string Unprotect(string enc)
+    {
+        if (string.IsNullOrEmpty(enc)) return "";
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(enc), null, DataProtectionScope.CurrentUser)); }
+        catch { return ""; }
+    }
+}
+
+static class HotkeyText
+{
+    public static bool TryParse(string s, out uint mods, out Keys key)
+    {
+        mods = 0; key = Keys.None;
+        if (string.IsNullOrWhiteSpace(s)) return false;
+        foreach (var raw in s.Split('+'))
+        {
+            var p = raw.Trim();
+            switch (p.ToLowerInvariant())
+            {
+                case "ctrl": case "control": mods |= Native.MOD_CONTROL; break;
+                case "alt": mods |= Native.MOD_ALT; break;
+                case "shift": mods |= Native.MOD_SHIFT; break;
+                case "win": mods |= Native.MOD_WIN; break;
+                default:
+                    if (!Enum.TryParse(p, true, out key)) return false;
+                    break;
+            }
+        }
+        return key != Keys.None;
+    }
+
+    public const string DoubleCtrl = "DoubleCtrl";
+
+    public static bool IsFunctionKey(Keys k) => k >= Keys.F1 && k <= Keys.F24;
+
+    /// <summary>Human-friendly name of a shortcut.</summary>
+    public static string Display(string s) => s == DoubleCtrl ? L.T("Ctrl twice", "Ctrl dos veces") : s.Replace("Space", L.T("Space", "Espacio"));
+
+    public static string FromKeyEvent(KeyEventArgs e)
+    {
+        var k = e.KeyCode;
+        if (k is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin) return "";
+        var parts = new List<string>();
+        if (e.Control) parts.Add("Ctrl");
+        if (e.Alt) parts.Add("Alt");
+        if (e.Shift) parts.Add("Shift");
+        parts.Add(k.ToString());
+        return string.Join("+", parts);
+    }
+}

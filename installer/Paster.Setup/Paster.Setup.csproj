@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The installer targets .NET Framework 4.8, which ships with Windows 10 (1903+) and 11,
+    so it runs on any PC without installing anything first.
+    Build with -p:Payload=path\to\app.zip to embed the app. Without a payload this
+    same program is the uninstaller (Uninstall.exe inside the install folder).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PasterSetup</AssemblyName>
+    <RootNamespace>PasterSetup</RootNamespace>
+    <ApplicationIcon>..\..\PASTER\Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Title>Paster Setup</Title>
+    <Description>Paster Setup - installs the Paster AI writing assistant</Description>
+    <DebugType>embedded</DebugType>
+    <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\PASTER\Assets\icon512.png" LogicalName="logo.png" />
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.zip" Condition="'$(Payload)' != '' And Exists('$(Payload)')" />
+  </ItemGroup>
+
+</Project>

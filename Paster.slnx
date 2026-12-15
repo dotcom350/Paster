@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/installer/">
+    <Project Path="installer/Paster.Setup/Paster.Setup.csproj" />
+  </Folder>
+  <Folder Name="/PASTER/">
+    <Project Path="PASTER/Paster.csproj" />
+  </Folder>
+</Solution>
