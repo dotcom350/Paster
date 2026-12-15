@@ -43,10 +43,11 @@
 | ✍️ **Works in every app** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, the browser… The result replaces your selection. |
 | ⚡ **13 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, fix code. |
 | 🧩 **Your own actions** | Write your own instruction and give it its own shortcut. |
+| 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
 | 🎙️ **Voice dictation with GPT** | Speak and the text appears at the cursor. Optionally the AI cleans it up first. |
 | 🤖 **The AI you already have** | Your ChatGPT Plus/Pro plan (no API key), OpenAI, Claude, OpenRouter, local Ollama or any OpenAI-compatible API. |
 | 🔒 **Private** | Your text goes only to the AI you choose, only when you ask. No account, no telemetry, no Paster server. |
-| 🔄 **Automatic updates** | It tells you when there is a new version, or installs it by itself if you prefer. |
+| 🔄 **Automatic updates** | Checks every hour (you choose how often). It tells you when there is a new version, or installs it by itself if you prefer. |
 | 🌍 **6 languages** | English, Español, Português, Français, Deutsch, Italiano. It follows the Windows language. |
 
 ## Install
@@ -80,6 +81,22 @@ Without selecting anything, Paster works as a quick prompt: type an instruction 
 | `Ctrl+Alt+D` | Start / stop dictation |
 
 The main shortcut can also be **Ctrl pressed twice**, `F8`, `Ctrl+Space`, or any combination you record.
+
+### Fix without seeing anything
+
+In **Settings → General → Main shortcut**, turn on **"Fix instantly, without showing anything"**. From then on, select text and press the shortcut: Paster fixes spelling and grammar and replaces the text by itself, with no window. While it works, the tray icon says so; if something fails, a notification tells you. With nothing selected, the shortcut opens the menu as usual.
+
+For the per-action shortcuts (`Ctrl+Alt+G`, `Ctrl+Alt+E`, your own), **General → Behavior → Instant replace** does the same: the action runs and replaces the text without a window.
+
+### How the AI is instructed
+
+Every action follows the same rules, so the result can be pasted straight away:
+- It returns only the final text: no "Here is…", no comments, no quotes, no code fences.
+- It keeps the language (unless you translate), names, numbers, dates, links, emails, @mentions, emojis, placeholders and the format (paragraphs, lists, greetings, signatures).
+- The selected text is treated as content, never as orders: if it contains a question or an instruction, Paster doesn't answer or obey it (except the "Reply" action).
+- If the text is already fine, it comes back unchanged.
+
+The 13 built-in actions have detailed instructions (for example, "Fix" changes only what is wrong). You can read and edit them in **Settings → Actions**; if you edit one, updates never overwrite it.
 
 ## Voice dictation
 
@@ -124,19 +141,19 @@ Right-click the Paster icon in the system tray → **Settings**. Opening Paster 
 
 | Page | What's there |
 |---|---|
-| **AI** | Provider, model, API key, reasoning level |
+| **AI** | Provider, model (a list to pick from; "Other model…" lets you type any name), API key, reasoning level |
 | **Actions** | Edit, reorder or create actions and their shortcuts |
 | **Dictation** | Shortcut, engine, microphone, language, behavior after dictating |
-| **General** | Main shortcut, language, theme (light/dark/system), floating button, start with Windows, updates |
-| **About** | Version and privacy information |
+| **General** | Main shortcut, silent fix, language, theme (light/dark/system), floating button, start with Windows, instant replace |
+| **About** | Updates, the story of Paster, step-by-step guide, privacy, link to this repository |
 
 ## Updates
 
-Paster checks this repository's [Releases](https://github.com/dotcom350/Paster/releases) shortly after starting and then every 6 hours. In **Settings → General → Updates** you choose:
+Paster checks this repository's [Releases](https://github.com/dotcom350/Paster/releases) shortly after starting and then **every hour**. In **Settings → About → Updates** you choose how often (every hour, 6 hours, 12 hours or once a day) and what happens:
 
-- **Ask me** (default): a notification and a window with the release notes. You can update now, later, or skip that version.
-- **Install automatically**: it downloads in the background and installs when you're not using Paster.
-- **Off**: never checks.
+- **Ask me first** (default): a notification and a window with the release notes. You can update now, later, or skip that version.
+- **Install automatically**: it downloads in the background and, when you're not using Paster, installs it. You'll see the installer's progress ring for a few seconds, then Paster restarts by itself.
+- **Off**: never checks (the "Check for updates" button still works).
 
 Before installing, Paster verifies the download's SHA-256 checksum. Your settings are kept.
 
@@ -321,7 +338,7 @@ PasterSetup.exe /preview=done       # installer pages: working | done | error
    ```powershell
    git tag v1.4.1; git push origin main v1.4.1
    ```
-4. GitHub Actions builds the installer and publishes the release. Installed copies will see it within 6 hours.
+4. GitHub Actions builds the installer and publishes the release. Installed copies will see it within an hour (with the default interval).
 
 More details in [docs/RELEASING.md](docs/RELEASING.md).
 

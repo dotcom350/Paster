@@ -380,11 +380,69 @@ class InputBox : Painted
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public List<string>? Suggestions { get => suggestions; set { suggestions = value; PerformLayout(); Invalidate(); } }
 
+    // ---- picker mode: a pure dropdown; clicking anywhere opens the list, no typing
+    bool picker;
+    string pickValue = "";
+    Func<string, string>? labelOf;
+
+    /// <summary>Turns the box into a selector: the value can only be chosen from Suggestions.</summary>
+    public bool ReadOnlyBox
+    {
+        set
+        {
+            picker = value;
+            Box.Visible = !value;
+            Cursor = value ? Cursors.Hand : Cursors.IBeam;
+            if (value) pickValue = Box.Text;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Picker mode: adds a last item that turns the box into a normal text field.</summary>
+    public string? CustomItem { get; set; }
+
+    /// <summary>Picker mode: how a value is shown (for example "es" → "Español").</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<string, string>? Labels { get => labelOf; set { labelOf = value; Invalidate(); } }
+
+    string Label(string v) => labelOf?.Invoke(v) ?? v;
+
 #pragma warning disable CS8765
-    public override string Text { get => Box.Text; set => Box.Text = value; }
+    public override string Text
+    {
+        get => picker ? pickValue : Box.Text;
+        set { if (picker) { pickValue = value; Invalidate(); } Box.Text = value; }   // Box.Text raises TextChanged in both modes
+    }
 #pragma warning restore CS8765
 
-    public bool ReadOnlyBox { set { Box.ReadOnly = value; Box.BackColor = Ui.Surface2; Box.Cursor = value ? Cursors.Hand : Cursors.IBeam; } }
+    void OpenList()
+    {
+        if (suggestions is not { Count: > 0 } && CustomItem == null) return;
+        var m = Ui.Menu();
+        var items = new List<string>(suggestions ?? new());
+        if (picker && pickValue != "" && !items.Contains(pickValue)) items.Insert(0, pickValue);
+        foreach (var s in items)
+        {
+            var item = new ToolStripMenuItem(picker ? Label(s) : s) { Checked = s == Text };
+            item.Click += (_, _) => { Text = s; if (!picker) Box.Focus(); };
+            m.Items.Add(item);
+        }
+        if (picker && CustomItem != null)
+        {
+            m.Items.Add(new ToolStripSeparator());
+            var other = new ToolStripMenuItem(CustomItem);
+            other.Click += (_, _) =>
+            {
+                string v = pickValue;
+                ReadOnlyBox = false;
+                Box.Text = v; PerformLayout();
+                Box.Focus(); Box.SelectAll();
+            };
+            m.Items.Add(other);
+        }
+        m.MinimumSize = new Size(Width, 0);
+        m.Show(this, new Point(0, Height + Ui.S(2)));
+    }
 
     protected override void OnLayout(LayoutEventArgs e)
     {
@@ -404,25 +462,21 @@ class InputBox : Painted
         Ui.DrawRound(g, Box.Focused ? Ui.Accent : hover ? Ui.Faint : Ui.Border, r, Ui.S(8), Box.Focused ? 1.5f : 1f);
         if (!string.IsNullOrEmpty(glyph))
             Ui.Glyph(g, glyph, 10.5f, Box.Focused ? Ui.AccentFg : Ui.Muted, new Rectangle(Ui.S(10), Box.Multiline ? Ui.S(6) : 0, Ui.S(22), Box.Multiline ? Ui.S(24) : Height));
-        if (suggestions is { Count: > 0 })
+        if (suggestions is { Count: > 0 } || picker)
             Ui.Glyph(g, Ui.GChevron, 8f, Ui.Muted, chevron);
+        if (picker)
+        {
+            string shown = Label(pickValue);
+            bool empty = shown == "";
+            TextRenderer.DrawText(g, empty ? Box.PlaceholderText : shown, Box.Font, Box.Bounds with { Y = 0, Height = Height }, empty ? Ui.Muted : Ui.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (suggestions is { Count: > 0 } && chevron.Contains(e.Location))
-        {
-            var m = Ui.Menu();
-            foreach (var s in suggestions)
-            {
-                var item = new ToolStripMenuItem(s) { Checked = s == Box.Text };
-                item.Click += (_, _) => { Box.Text = s; Box.Focus(); };
-                m.Items.Add(item);
-            }
-            m.MinimumSize = new Size(Width, 0);
-            m.Show(this, new Point(0, Height + Ui.S(2)));
-        }
+        if (picker || suggestions is { Count: > 0 } && chevron.Contains(e.Location)) OpenList();
         else Box.Focus();
     }
 }

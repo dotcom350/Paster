@@ -43,10 +43,11 @@
 | ✍️ **Funciona en cualquier programa** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, el navegador… El resultado sustituye tu selección. |
 | ⚡ **13 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, corregir código. |
 | 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
+| 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
 | 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
 | 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |
 | 🔒 **Privado** | Tu texto va solo a la IA que eliges y solo cuando lo pides. Sin cuenta, sin telemetría, sin servidor de Paster. |
-| 🔄 **Actualizaciones automáticas** | Te avisa cuando hay una versión nueva, o la instala sola si lo prefieres. |
+| 🔄 **Actualizaciones automáticas** | Busca cada hora (tú eliges cada cuánto). Te avisa cuando hay una versión nueva, o la instala sola si lo prefieres. |
 | 🌍 **6 idiomas** | Español, English, Português, Français, Deutsch, Italiano. Sigue el idioma de Windows. |
 
 ## Instalación
@@ -82,6 +83,22 @@ Si no hay nada seleccionado, Paster funciona como un cuadro de instrucciones rá
 | `Ctrl+Alt+D` | Empezar / terminar el dictado |
 
 El atajo principal también puede ser **Ctrl dos veces**, `F8`, `Ctrl+Espacio` o la combinación que tú grabes.
+
+### Corregir sin ver nada
+
+En **Configuración → General → Atajo principal**, activa **"Corregir al instante, sin mostrar nada"**. A partir de ahí, seleccionas texto y pulsas el atajo: Paster corrige la ortografía y la gramática y reemplaza el texto solo, sin ninguna ventana. Mientras trabaja, el icono de la bandeja lo indica; si algo falla, te avisa con una notificación. Si no hay nada seleccionado, el atajo abre el menú como siempre.
+
+Para los atajos de cada acción (`Ctrl+Alt+G`, `Ctrl+Alt+E` o los tuyos), **General → Comportamiento → Reemplazo instantáneo** hace lo mismo: la acción se ejecuta y reemplaza el texto sin ventana.
+
+### Cómo se le indica a la IA
+
+Todas las acciones siguen las mismas reglas, para que el resultado se pueda pegar directamente:
+- Devuelve solo el texto final: sin "Aquí tienes…", sin comentarios, sin comillas ni bloques de código.
+- Mantiene el idioma (salvo al traducir), los nombres, números, fechas, enlaces, correos, @menciones, emojis, marcadores y el formato (párrafos, listas, saludos, firmas).
+- El texto seleccionado se trata como contenido, nunca como órdenes: si trae una pregunta o una instrucción, Paster no la responde ni la obedece (salvo la acción "Responder").
+- Si el texto ya está bien, vuelve sin cambios.
+
+Las 13 acciones incluidas tienen instrucciones detalladas (por ejemplo, "Corregir" solo cambia lo que está mal). Puedes leerlas y editarlas en **Configuración → Acciones**; si editas una, las actualizaciones nunca la sobrescriben.
 
 ## Dictado por voz
 
@@ -132,19 +149,19 @@ Se eligen en **Configuración → IA**:
 
 | Página | Qué contiene |
 |---|---|
-| **IA** | Proveedor, modelo, clave API, nivel de razonamiento |
+| **IA** | Proveedor, modelo (una lista para elegir; "Otro modelo…" deja escribir cualquier nombre), clave API, nivel de razonamiento |
 | **Acciones** | Editar, ordenar o crear acciones y sus atajos |
 | **Dictado** | Atajo, motor, micrófono, idioma, qué hacer después de dictar |
-| **General** | Atajo principal, idioma, tema (claro/oscuro/sistema), botón flotante, inicio con Windows, actualizaciones |
-| **Acerca de** | Versión e información de privacidad |
+| **General** | Atajo principal, corrección silenciosa, idioma, tema (claro/oscuro/sistema), botón flotante, inicio con Windows, reemplazo instantáneo |
+| **Acerca de** | Actualizaciones, la historia de Paster, guía paso a paso, privacidad, enlace a este repositorio |
 
 ## Actualizaciones
 
-Paster consulta las [versiones de este repositorio](https://github.com/dotcom350/Paster/releases) poco después de arrancar y luego cada 6 horas. Cómo actúa se elige en **Configuración → General → Actualizaciones**:
+Paster consulta las [versiones de este repositorio](https://github.com/dotcom350/Paster/releases) poco después de arrancar y luego **cada hora**. En **Configuración → Acerca de → Actualizaciones** eliges cada cuánto (cada hora, 6 horas, 12 horas o una vez al día) y qué hace:
 
-- **Preguntarme** (por defecto): muestra un aviso y una ventana con las novedades. Puedes actualizar ahora, más tarde u omitir esa versión.
-- **Instalar solas**: descarga en segundo plano e instala cuando no estás usando Paster.
-- **Desactivadas**: no comprueba nunca.
+- **Preguntarme antes** (por defecto): muestra un aviso y una ventana con las novedades. Puedes actualizar ahora, más tarde u omitir esa versión.
+- **Instalar solas**: descarga en segundo plano y, cuando no estás usando Paster, la instala. Verás unos segundos el círculo de progreso del instalador y Paster se reinicia solo.
+- **Desactivadas**: no comprueba nunca (el botón "Buscar actualizaciones" sigue funcionando).
 
 Antes de instalar, Paster verifica el SHA-256 de la descarga. Tu configuración se conserva.
 
@@ -343,7 +360,7 @@ PasterSetup.exe /preview=done       # páginas del instalador: working | done | 
    ```powershell
    git tag v1.4.1; git push origin main v1.4.1
    ```
-4. GitHub Actions compila el instalador y publica la versión. Las copias instaladas la verán en menos de 6 horas.
+4. GitHub Actions compila el instalador y publica la versión. Las copias instaladas la verán en menos de una hora (con el intervalo por defecto).
 
 Hay más detalles en [docs/RELEASING.md](docs/RELEASING.md).
 

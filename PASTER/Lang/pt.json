@@ -170,7 +170,6 @@
   "Pay as you go with an API key": "Pagamento por uso com chave de API",
   "Per-action shortcuts replace the text without a preview.": "Os atalhos de cada ação substituem o texto sem prévia.",
   "Pick an action (fix, rephrase, make it professional, translate, summarize…) with ↑ ↓ and Enter, or simply type your own instruction, like “make it sound friendlier”.": "Escolha uma ação (corrigir, reformular, mais profissional, traduzir, resumir…) com ↑ ↓ e Enter, ou escreva sua própria instrução, como “deixe mais simpático”.",
-  "Pick from the list or type any model name.": "Escolha da lista ou digite o nome de qualquer modelo.",
   "Please sign in again.": "Entre novamente.",
   "Polish every dictation with the instruction below (uses your AI provider).": "Refinar cada ditado com a instrução abaixo (usa seu provedor de IA).",
   "Press {0} again or click the microphone to finish": "Pressione {0} de novo ou clique no microfone para terminar",
@@ -217,7 +216,6 @@
   "Something went wrong, but Paster is still running.\n\n": "Algo deu errado, mas o Paster continua funcionando.\n\n",
   "Space": "Espaço",
   "Speak instead of typing: GPT turns your voice into text and can polish it for you.": "Fale em vez de digitar: o GPT transforma sua voz em texto e pode refiná-lo para você.",
-  "Spoken language · leave empty to detect it automatically": "Idioma falado · deixe vazio para detectar automaticamente",
   "Start with Windows": "Iniciar com o Windows",
   "stop": "parar",
   "Stopped": "Parado",
@@ -304,5 +302,8 @@
   "Fix the bugs and errors in this code with minimal changes, keeping its style, language and comments. Return only the complete corrected code, without markdown fences or explanations.": "Corrija os bugs e erros deste código com o mínimo de alterações, mantendo o estilo, a linguagem e os comentários. Devolva só o código completo corrigido, sem blocos markdown nem explicações.",
   "Paster is open source. Portfolio and other projects by the developer.": "O Paster é de código aberto. Portfólio e outros projetos do desenvolvedor.",
   "Source code on GitHub": "Código-fonte no GitHub",
-  "Corrects and replaces the selected text by itself. Nothing selected: the menu opens.": "Corrige e substitui sozinho o texto selecionado. Sem seleção: abre o menu."
+  "Corrects and replaces the selected text by itself. Nothing selected: the menu opens.": "Corrige e substitui sozinho o texto selecionado. Sem seleção: abre o menu.",
+  "Click to choose a model. “Other model…” lets you type any name.": "Clique para escolher um modelo. “Outro modelo…” permite digitar qualquer nome.",
+  "Other model…": "Outro modelo…",
+  "Spoken language · “Automatic” detects it by itself": "Idioma falado · “Automático” o detecta sozinho"
 }

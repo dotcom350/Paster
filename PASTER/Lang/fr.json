@@ -170,7 +170,6 @@
   "Pay as you go with an API key": "Paiement à l’usage avec une clé API",
   "Per-action shortcuts replace the text without a preview.": "Les raccourcis des actions remplacent le texte sans aperçu.",
   "Pick an action (fix, rephrase, make it professional, translate, summarize…) with ↑ ↓ and Enter, or simply type your own instruction, like “make it sound friendlier”.": "Choisissez une action (corriger, reformuler, plus professionnel, traduire, résumer…) avec ↑ ↓ et Entrée, ou tapez votre propre instruction, comme « rends-le plus chaleureux ».",
-  "Pick from the list or type any model name.": "Choisissez dans la liste ou tapez le nom de n’importe quel modèle.",
   "Please sign in again.": "Veuillez vous reconnecter.",
   "Polish every dictation with the instruction below (uses your AI provider).": "Peaufiner chaque dictée avec l’instruction ci-dessous (utilise votre fournisseur d’IA).",
   "Press {0} again or click the microphone to finish": "Appuyez à nouveau sur {0} ou cliquez sur le micro pour terminer",
@@ -217,7 +216,6 @@
   "Something went wrong, but Paster is still running.\n\n": "Un problème est survenu, mais Paster fonctionne toujours.\n\n",
   "Space": "Espace",
   "Speak instead of typing: GPT turns your voice into text and can polish it for you.": "Parlez au lieu de taper : GPT transforme votre voix en texte et peut le peaufiner pour vous.",
-  "Spoken language · leave empty to detect it automatically": "Langue parlée · laissez vide pour la détecter automatiquement",
   "Start with Windows": "Lancer avec Windows",
   "stop": "arrêter",
   "Stopped": "Arrêté",
@@ -304,5 +302,8 @@
   "Fix the bugs and errors in this code with minimal changes, keeping its style, language and comments. Return only the complete corrected code, without markdown fences or explanations.": "Corrigez les bugs et les erreurs de ce code avec un minimum de changements, en gardant son style, son langage et ses commentaires. Renvoyez seulement le code complet corrigé, sans blocs markdown ni explications.",
   "Paster is open source. Portfolio and other projects by the developer.": "Paster est open source. Portfolio et autres projets du développeur.",
   "Source code on GitHub": "Code source sur GitHub",
-  "Corrects and replaces the selected text by itself. Nothing selected: the menu opens.": "Corrige et remplace tout seul le texte sélectionné. Sans sélection : le menu s’ouvre."
+  "Corrects and replaces the selected text by itself. Nothing selected: the menu opens.": "Corrige et remplace tout seul le texte sélectionné. Sans sélection : le menu s’ouvre.",
+  "Click to choose a model. “Other model…” lets you type any name.": "Cliquez pour choisir un modèle. « Autre modèle… » permet de saisir n’importe quel nom.",
+  "Other model…": "Autre modèle…",
+  "Spoken language · “Automatic” detects it by itself": "Langue parlée · « Automatique » la détecte toute seule"
 }

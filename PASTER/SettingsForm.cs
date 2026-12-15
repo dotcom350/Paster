@@ -204,7 +204,7 @@ class SettingsForm : Form
         }
 
         var model = new Card(CW);
-        model.Heading(L.T("Model", "Modelo"), L.T("Pick from the list or type any model name.", "Elige de la lista o escribe el nombre de cualquier modelo."));
+        model.Heading(L.T("Model", "Modelo"), L.T("Click to choose a model. “Other model…” lets you type any name.", "Haz clic para elegir un modelo. «Otro modelo…» te deja escribir cualquier nombre."));
         tbModel = model.Add(new InputBox("", Ui.GIdea), Ui.S(40), Ui.S(16));
         tbModel.Text = p.Model;
         tbModel.Suggestions = currentProvider switch
@@ -216,6 +216,11 @@ class SettingsForm : Form
             "ollama" => new() { "llama3.2", "qwen2.5", "gemma3" },
             _ => new()
         };
+        if (tbModel.Suggestions is { Count: > 0 })
+        {
+            tbModel.ReadOnlyBox = true;   // a real selector; "Other model…" still allows typing any name
+            tbModel.CustomItem = L.T("Other model…", "Otro modelo…");
+        }
         if (!gpt && currentProvider != "ollama")
         {
             model.Caption(L.T("API key", "Clave API"));
@@ -662,10 +667,14 @@ class SettingsForm : Form
         tbDictKey.Text = Secret.Unprotect(d.ApiKeyEnc);
         tbDictKey.Box.TextChanged += (_, _) => { d.ApiKeyEnc = Secret.Protect(tbDictKey.Text.Trim()); RefreshEngine(); };
         eng.Caption(L.T("Model (API key only)", "Modelo (solo con clave API)"));
-        tbDictModel = eng.Add(new InputBox("", Ui.GIdea) { Suggestions = Transcriber.Models.ToList() }, Ui.S(40), Ui.S(14), 0, Ui.S(320));
+        tbDictModel = eng.Add(new InputBox("", Ui.GIdea) { Suggestions = Transcriber.Models.ToList(), ReadOnlyBox = true, CustomItem = L.T("Other model…", "Otro modelo…") }, Ui.S(40), Ui.S(14), 0, Ui.S(320));
         tbDictModel.Text = d.Model;
-        eng.Caption(L.T("Spoken language · leave empty to detect it automatically", "Idioma hablado · déjalo vacío para detectarlo solo"));
-        var tbLang = eng.Add(new InputBox(L.T("Automatic", "Automático"), Ui.GLanguage) { Suggestions = new() { "", "es", "en", "pt", "fr", "de", "it" } }, Ui.S(40), 0, 0, Ui.S(200));
+        eng.Caption(L.T("Spoken language · “Automatic” detects it by itself", "Idioma hablado · «Automático» lo detecta solo"));
+        var tbLang = eng.Add(new InputBox(L.T("Automatic", "Automático"), Ui.GLanguage)
+        {
+            Suggestions = new() { "", "es", "en", "pt", "fr", "de", "it" }, ReadOnlyBox = true,
+            Labels = code => code == "" ? L.T("Automatic", "Automático") : L.NativeName(code),
+        }, Ui.S(40), 0, 0, Ui.S(260));
         tbLang.Text = d.Language;
         tbLang.Box.TextChanged += (_, _) => d.Language = tbLang.Text.Trim().ToLowerInvariant();
         RefreshEngine();

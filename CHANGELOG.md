@@ -3,6 +3,15 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.4] - 2026-12-15
+
+### Improved
+- **Real selectors:** the model, dictation model, spoken language and microphone boxes are now pure
+  dropdowns. Click anywhere on them to pick from the list; no text cursor appears. "Other model…" at
+  the end of the model list still lets you type any name.
+- The spoken language list shows language names ("Español", "English"…) instead of codes.
+- README: silent fix, how the AI is instructed, update interval and the About page.
+
 ## [1.4.3] - 2026-12-15
 
 ### New
