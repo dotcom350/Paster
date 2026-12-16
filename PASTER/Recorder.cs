@@ -133,8 +133,22 @@ sealed class Recorder : IDisposable
         });
     }
 
+    // the most recent samples, for the live voice wave (a ring of about 64 ms)
+    readonly short[] ring = new short[1024];
+    int ringPos;
+
+    /// <summary>Copies the latest samples (oldest first), scaled to -1..1, into <paramref name="dst"/>.</summary>
+    public void CopyLatest(float[] dst)
+    {
+        lock (ring)
+            for (int i = 0; i < dst.Length; i++)
+                dst[i] = ring[(ringPos - dst.Length + i + ring.Length * 4) % ring.Length] / 32768f;
+    }
+
     void Feed(byte[] buffer, int bytes)
     {
+        lock (ring)
+            for (int i = 0; i + 1 < bytes; i += 2) { ring[ringPos] = BitConverter.ToInt16(buffer, i); ringPos = (ringPos + 1) % ring.Length; }
         int peak = 0;
         for (int i = 0; i + 1 < bytes; i += 2)
         {

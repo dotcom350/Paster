@@ -204,6 +204,7 @@ class DictationPopup : Form
         }
         catch (Exception ex) { rec?.Dispose(); rec = null; SetStage(Stage.Recording); Fail(ex.Message); return; }
         mic.LevelSource = () => rec?.Level ?? 0;
+        wave.Samples = a => { if (rec is { } r) r.CopyLatest(a); else Array.Clear(a); };   // the dots dance with the real sound
         SetStage(Stage.Recording);
         HookEnter(true);
         tick.Start();
@@ -462,7 +463,7 @@ class DictationPopup : Form
             int x = mic.Right + Ui.S(6);
             title.SetBounds(x, y + Ui.S(4), W - Ui.S(104) - x, Ui.S(26));
             timeLbl.SetBounds(W - Ui.S(44) - Ui.S(60), y + Ui.S(4), Ui.S(60), Ui.S(26)); // left of the close button
-            wave.SetBounds(x, y + Ui.S(34), W - P - x, Ui.S(34));
+            wave.SetBounds(x, y + Ui.S(32), W - P - x, Ui.S(44));
             hint.SetBounds(x, y + Ui.S(34), W - P - x, Ui.S(34));
             hint.Visible = !wave.Visible;
             y += Ui.S(84);

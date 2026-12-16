@@ -3,6 +3,16 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.17] - 2026-12-15
+
+### Changed
+- **Dictation wave**: now a row of dots that really follows the sound. Each column is a frequency band of what
+  the microphone hears right now (a small FFT of the latest audio), mirrored around the middle, so vowels,
+  consonants and silence look different. Both ends fade out softly.
+
+### Docs
+- README: a screenshots gallery of the whole app (in English), and the new dictation steps.
+
 ## [1.4.16] - 2026-12-15
 
 ### Changed

@@ -341,8 +341,12 @@ public class AppConfig
     readonly object saveLock = new();
 
     /// <summary>Writes to a temp file first, so a crash never leaves a half-written config.</summary>
+    /// <summary>Preview modes: never write the real settings file.</summary>
+    public static bool NoSave;
+
     public void Save()
     {
+        if (NoSave) return;
         lock (saveLock)
         {
             try

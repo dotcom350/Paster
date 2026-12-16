@@ -10,8 +10,17 @@ static class Program
         {
             ApplicationConfiguration.Initialize();
             var cfg = AppConfig.Load();
+            AppConfig.NoSave = true;   // previews never change the real settings
+            if (Environment.GetEnvironmentVariable("PASTER_ANON") == "1")
+            {
+                // screenshots for the README: a sample account, no photo, the default actions
+                if (cfg.ChatGpt != null) cfg.ChatGpt.Email = "you@example.com";
+                ChatGptAuth.HidePhoto = true;
+                cfg.Dictation.Hotkey = new DictationSettings().Hotkey;
+            }
             if (Environment.GetEnvironmentVariable("PASTER_THEME") is { Length: > 0 } th) Ui.SetTheme(th);
             if (Environment.GetEnvironmentVariable("PASTER_LANG") is { Length: > 0 } lg) { L.Lang = lg; cfg.LocalizePrompts(); }
+            if (Environment.GetEnvironmentVariable("PASTER_ANON") == "1") cfg.Prompts = AppConfig.DefaultPrompts();
             if (Environment.GetEnvironmentVariable("PASTER_WORDS") == "1") cfg.TypeWordByWord = true;   // preview word by word
             if (args[0] == "--demo-icons")
             {

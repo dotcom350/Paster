@@ -21,18 +21,19 @@
 ## Contenido
 
 1. [Qué hace Paster](#qué-hace-paster)
-2. [Instalación](#instalación)
-3. [Cómo se usa](#cómo-se-usa)
-4. [Dictado por voz](#dictado-por-voz)
-5. [Proveedores de IA](#proveedores-de-ia)
-6. [Configuración](#configuración)
-7. [Actualizaciones](#actualizaciones)
-8. [Seguridad y privacidad](#seguridad-y-privacidad)
-9. [Antivirus y VirusTotal](#antivirus-y-virustotal)
-10. [Desinstalar](#desinstalar)
-11. [Solución de problemas](#solución-de-problemas)
-12. [Para desarrolladores](#para-desarrolladores)
-13. [Créditos](#créditos)
+2. [Capturas](#capturas)
+3. [Instalación](#instalación)
+4. [Cómo se usa](#cómo-se-usa)
+5. [Dictado por voz](#dictado-por-voz)
+6. [Proveedores de IA](#proveedores-de-ia)
+7. [Configuración](#configuración)
+8. [Actualizaciones](#actualizaciones)
+9. [Seguridad y privacidad](#seguridad-y-privacidad)
+10. [Antivirus y VirusTotal](#antivirus-y-virustotal)
+11. [Desinstalar](#desinstalar)
+12. [Solución de problemas](#solución-de-problemas)
+13. [Para desarrolladores](#para-desarrolladores)
+14. [Créditos](#créditos)
 
 ---
 
@@ -53,6 +54,32 @@
 | 🔄 **Actualizaciones automáticas** | Busca cada hora (tú eliges cada cuánto). Te avisa cuando hay una versión nueva, o la instala sola si lo prefieres. |
 | 🌍 **6 idiomas** | Español, English, Português, Français, Deutsch, Italiano. Sigue el idioma de Windows. |
 
+## Capturas
+
+<table>
+<tr>
+<td align="center"><img src="docs/images/popup-menu.png" width="380" alt="The Paster menu over selected text"><br><sub>Selecciona texto, abre Paster y elige una acción</sub></td>
+<td align="center"><img src="docs/images/popup-result.png" width="380" alt="A result ready to replace the selection"><br><sub>El resultado, listo para reemplazar tu texto</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/dictation.png" width="380" alt="Dictation window with dots that move with the voice"><br><sub>Dictado: los puntitos se mueven con tu voz</sub></td>
+<td align="center"><img src="docs/images/improve-prompt.png" width="380" alt="Improve prompt for AI"><br><sub>Mejorar prompt para IA</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/settings-account.png" width="380" alt="Settings: account and AI provider"><br><sub>Cuenta e IA</sub></td>
+<td align="center"><img src="docs/images/settings-actions.png" width="380" alt="Settings: actions and their shortcuts"><br><sub>Acciones</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/settings-dictation.png" width="380" alt="Settings: dictation"><br><sub>Dictado</sub></td>
+<td align="center"><img src="docs/images/settings-general.png" width="380" alt="Settings: language, theme and main shortcut"><br><sub>General</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/settings-behavior.png" width="380" alt="Settings: floating button, sparkle and word by word"><br><sub>Comportamiento</sub></td>
+<td align="center"><img src="docs/images/settings-about.png" width="380" alt="Settings: updates and about"><br><sub>Acerca de y actualizaciones</sub></td>
+</tr>
+</table>
+
+<sub>Las capturas están en inglés; Paster también está en español y sigue el idioma de Windows.</sub>
 ## Instalación
 
 1. Descarga **`PasterSetup-x.y.z.exe`** de [la última versión](https://github.com/dotcom350/Paster/releases/latest).
@@ -123,9 +150,13 @@ Para que siempre veas qué cambió Paster, aparece un resplandor suave **sobre t
 ## Dictado por voz
 
 1. Pon el cursor donde quieras escribir.
-2. Pulsa **`Ctrl+Alt+D`** y habla. Un micrófono animado reacciona a tu voz mientras escucha.
-3. Pulsa **`Ctrl+Alt+D`** otra vez, o **Listo**.
-4. Elige entre:
+2. Pulsa **`Ctrl+Alt+D`** y habla. Una fila de puntitos se mueve con tu voz mientras escucha.
+3. Cada vez que haces una pausa, lo que dijiste se escribe donde está el cursor.
+4. Pulsa **Enter** o el atajo para terminar (12 segundos de silencio también terminan).
+
+<p align="center"><img src="docs/images/dictation.png" width="460" alt="Ventana de dictado: puntitos que se mueven con la voz"></p>
+
+Con **Escribir mientras hablas** desactivado, primero revisas el texto y eliges entre:
    - **Insertar**
    - **Mejorar**: la IA pone puntuación y quita muletillas
    - **Copiar**

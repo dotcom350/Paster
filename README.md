@@ -21,18 +21,19 @@
 ## Contents
 
 1. [What Paster does](#what-paster-does)
-2. [Install](#install)
-3. [How to use it](#how-to-use-it)
-4. [Voice dictation](#voice-dictation)
-5. [AI providers](#ai-providers)
-6. [Settings](#settings)
-7. [Updates](#updates)
-8. [Security and privacy](#security-and-privacy)
-9. [Antivirus and VirusTotal](#antivirus-and-virustotal)
-10. [Uninstall](#uninstall)
-11. [Troubleshooting](#troubleshooting)
-12. [For developers](#for-developers)
-13. [Credits](#credits)
+2. [Screenshots](#screenshots)
+3. [Install](#install)
+4. [How to use it](#how-to-use-it)
+5. [Voice dictation](#voice-dictation)
+6. [AI providers](#ai-providers)
+7. [Settings](#settings)
+8. [Updates](#updates)
+9. [Security and privacy](#security-and-privacy)
+10. [Antivirus and VirusTotal](#antivirus-and-virustotal)
+11. [Uninstall](#uninstall)
+12. [Troubleshooting](#troubleshooting)
+13. [For developers](#for-developers)
+14. [Credits](#credits)
 
 ---
 
@@ -53,6 +54,30 @@
 | 🔄 **Automatic updates** | Checks every hour (you choose how often). It tells you when there is a new version, or installs it by itself if you prefer. |
 | 🌍 **6 languages** | English, Español, Português, Français, Deutsch, Italiano. It follows the Windows language. |
 
+## Screenshots
+
+<table>
+<tr>
+<td align="center"><img src="docs/images/popup-menu.png" width="380" alt="The Paster menu over selected text"><br><sub>Select text, open Paster, pick an action</sub></td>
+<td align="center"><img src="docs/images/popup-result.png" width="380" alt="A result ready to replace the selection"><br><sub>The result, ready to replace your text</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/dictation.png" width="380" alt="Dictation window with dots that move with the voice"><br><sub>Dictation: the dots move with your voice</sub></td>
+<td align="center"><img src="docs/images/improve-prompt.png" width="380" alt="Improve prompt for AI"><br><sub>Improve prompt for AI</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/settings-account.png" width="380" alt="Settings: account and AI provider"><br><sub>Account &amp; AI</sub></td>
+<td align="center"><img src="docs/images/settings-actions.png" width="380" alt="Settings: actions and their shortcuts"><br><sub>Actions</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/settings-dictation.png" width="380" alt="Settings: dictation"><br><sub>Dictation</sub></td>
+<td align="center"><img src="docs/images/settings-general.png" width="380" alt="Settings: language, theme and main shortcut"><br><sub>General</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/settings-behavior.png" width="380" alt="Settings: floating button, sparkle and word by word"><br><sub>Behavior</sub></td>
+<td align="center"><img src="docs/images/settings-about.png" width="380" alt="Settings: updates and about"><br><sub>About and updates</sub></td>
+</tr>
+</table>
 ## Install
 
 1. Download **`PasterSetup-x.y.z.exe`** from [the latest release](https://github.com/dotcom350/Paster/releases/latest).
@@ -121,9 +146,13 @@ So you always see what Paster changed, a soft glow appears **over your selection
 ## Voice dictation
 
 1. Put the cursor where you want to write.
-2. Press **`Ctrl+Alt+D`** and speak. An animated microphone shows that it is listening and reacts to your voice.
-3. Press **`Ctrl+Alt+D`** again (or **Done**).
-4. Choose **Insert**, **Improve** (the AI adds punctuation and removes filler words), **Copy** or **Record again**.
+2. Press **`Ctrl+Alt+D`** and speak. A row of dots moves with your voice while it listens.
+3. Every time you pause, what you said is written at the cursor.
+4. Press **Enter** or the shortcut to finish (12 seconds of silence finish too).
+
+<p align="center"><img src="docs/images/dictation.png" width="460" alt="Dictation window: dots that move with the voice"></p>
+
+With **Write while you speak** off, you review the text first and choose **Insert**, **Improve** (the AI adds punctuation and removes filler words), **Copy** or **Record again**.
 
 You can also dictate an instruction: click the microphone next to the text box in the Paster window.
 

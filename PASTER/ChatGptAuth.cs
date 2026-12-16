@@ -112,9 +112,12 @@ static class ChatGptAuth
     static string AvatarPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Paster", "avatar.img");
 
     /// <summary>The ChatGPT profile photo (cached for a day in %APPDATA%\Paster). Null if the account has none.</summary>
+    /// <summary>Screenshots for the README: no profile photo.</summary>
+    public static bool HidePhoto;
+
     public static async Task<Image?> GetAvatarAsync(AppConfig cfg, CancellationToken ct = default)
     {
-        if (cfg.ChatGpt == null) return null;
+        if (cfg.ChatGpt == null || HidePhoto) return null;
         if (avatar != null) return avatar;
         try
         {
