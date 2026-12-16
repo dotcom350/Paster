@@ -121,72 +121,151 @@ static class TextLocator
 }
 
 /// <summary>
-/// A short "magic" glow over text Paster just replaced in another app: soft halo, a light sweep and
-/// twinkling sparkles. Drawn in a click-through, never-focused, per-pixel-alpha window.
+/// "Magic" glow over the text Paster replaces in another app. It fades in softly over the selection
+/// BEFORE the change, moves onto the new text when it is pasted (with a light sweep), then fades out
+/// softly. Drawn in a click-through, never-focused, per-pixel-alpha window.
 /// </summary>
 static class Sparkle
 {
     public static bool Enabled { get; set; } = true;
-    const double Duration = 1150; // ms
+
+    /// <summary>How long the glow takes to appear; the paste waits this long so the change happens under it.</summary>
+    public const int FadeInMs = 320;
+    const int HoldMs = 260, FadeOutMs = 900, SwapMs = 300, SweepMs = 700, SafetyMs = 4000;
 
     static readonly Color Violet = Color.FromArgb(167, 139, 250), Cyan = Color.FromArgb(103, 232, 249), Gold = Color.FromArgb(255, 236, 179);
 
-    /// <summary>Called right after Ctrl+V: finds the new text and plays the effect over it.</summary>
-    public static async Task AfterPasteAsync(IntPtr target, TextLocator.Selection? before)
+    /// <summary>Starts the glow (fading in) over the text that is about to be replaced. Null if there is nothing to show.</summary>
+    public static Effect? Begin(List<Rectangle>? lines)
+    {
+        try
+        {
+            lines = Clean(lines);
+            return lines.Count == 0 ? null : new Effect(lines);
+        }
+        catch (Exception ex) { Log.Error("sparkle", ex); return null; }
+    }
+
+    /// <summary>After Ctrl+V: moves the glow onto the new text (or starts it there) and lets it fade out.</summary>
+    public static async Task FinishAsync(Effect? fx, IntPtr target, TextLocator.Selection? before)
     {
         try
         {
             await Task.Delay(90); // let the app draw the pasted text
             var caret = await TextLocator.CaretAsync(target, 300);
-            var lines = TextLocator.Replaced(before, caret);
-            if (lines.Count > 0) Play(lines);
+            var lines = Clean(TextLocator.Replaced(before, caret));
+            if (fx == null || fx.IsDisposed) fx = lines.Count > 0 ? new Effect(lines) : null;
+            else if (lines.Count > 0) fx.MoveTo(lines);
+            fx?.End();
         }
-        catch (Exception ex) { Log.Error("sparkle", ex); }
+        catch (Exception ex) { Log.Error("sparkle", ex); fx?.End(); }
     }
 
+    /// <summary>The whole effect over a fixed area (previews).</summary>
     public static void Play(List<Rectangle> lines)
     {
-        lines = lines.Where(r => r.Width > 0 && r.Height > 0).Take(80).ToList();
-        if (lines.Count == 0) return;
-        var union = lines.Aggregate(Rectangle.Union);
-        var screen = Screen.FromRectangle(union).Bounds;
-        union.Intersect(Rectangle.Inflate(screen, 0, 0));
-        if (union.Width <= 0 || union.Height <= 0) return;
-        new Overlay(lines, union).Start();
+        var fx = Begin(lines);
+        if (fx == null) return;
+        var t = new System.Windows.Forms.Timer { Interval = FadeInMs + 250 };
+        t.Tick += (_, _) => { t.Dispose(); fx.MoveTo(lines); fx.End(); };
+        t.Start();
     }
 
-    // ------------------------------------------------------------------ particles + rendering
-    record struct Star(PointF P, float T0, float Life, float Size, float Rot, int Hue, float Drift);
-
-    static List<Star> MakeStars(List<Rectangle> lines, Random rnd)
-    {
-        int lh = Math.Max(8, lines[0].Height);
-        float area = lines.Sum(r => (float)r.Width * r.Height);
-        int n = Math.Clamp((int)(area / (lh * lh * 1.6f)), 7, 42);
-        var stars = new List<Star>(n);
-        for (int i = 0; i < n; i++)
-        {
-            // pick a line weighted by width, then a point on it (a bit outside the text too)
-            var r = lines[rnd.Next(lines.Count)];
-            float x = r.X + (float)rnd.NextDouble() * r.Width;
-            float y = r.Y + (float)(rnd.NextDouble() * 1.3 - 0.15) * r.Height;
-            stars.Add(new Star(new PointF(x, y), (float)rnd.NextDouble() * 0.55f, 0.32f + (float)rnd.NextDouble() * 0.25f,
-                lh * (0.28f + (float)rnd.NextDouble() * 0.32f), (float)rnd.NextDouble() * 90f, rnd.Next(3), lh * (0.3f + (float)rnd.NextDouble() * 0.5f)));
-        }
-        return stars;
-    }
+    static List<Rectangle> Clean(List<Rectangle>? lines) =>
+        (lines ?? new()).Where(r => r.Width > 0 && r.Height > 0).Take(80).ToList();
 
     static float Smooth(float x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 
-    /// <summary>Draws one frame. t goes 0 → 1. Coordinates are screen pixels shifted by -origin.</summary>
-    static void Render(Graphics g, List<Rectangle> lines, List<Star> stars, Point origin, float t)
-    {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.CompositingQuality = CompositingQuality.HighQuality;
-        int lh = Math.Max(8, lines[0].Height);
-        // the halo rises fast and fades slowly
-        float a = t < 0.12f ? Smooth(t / 0.12f) : 1 - Smooth((t - 0.12f) / 0.88f);
+    // ------------------------------------------------------------------ animation state (time in ms)
+    record struct Star(PointF P, double T0, double Life, float Size, float Rot, int Hue, float Drift);
 
+    sealed class Anim
+    {
+        public List<Rectangle> Lines, Prev = new();
+        public double SwapAt = -1, SweepAt = -1, EndAt = double.MaxValue;
+        public readonly List<Star> Stars = new();
+        readonly Random rnd = new();
+        double spawnDebt, lastNow;
+
+        public Anim(List<Rectangle> lines) => Lines = lines;
+
+        public void MoveTo(List<Rectangle> lines, double now)
+        {
+            Prev = Lines; Lines = lines; SwapAt = now; SweepAt = now;
+        }
+
+        public void End(double now)
+        {
+            if (EndAt != double.MaxValue) return;
+            if (SweepAt < 0) SweepAt = now;
+            EndAt = Math.Max(now + HoldMs, FadeInMs + HoldMs);
+        }
+
+        public bool Done(double now) => now > EndAt + FadeOutMs;
+
+        /// <summary>Overall strength 0..1: soft fade-in, hold, soft fade-out.</summary>
+        public float Level(double now)
+        {
+            float a = Smooth((float)(now / FadeInMs));
+            if (now > EndAt) a *= 1 - Smooth((float)((now - EndAt) / FadeOutMs));
+            return a;
+        }
+
+        public void Update(double now)
+        {
+            Stars.RemoveAll(s => now > s.T0 + s.Life);
+            if (now < EndAt + FadeOutMs * 0.4)
+            {
+                int lh = Math.Max(8, Lines[0].Height);
+                float area = Lines.Sum(r => (float)r.Width * r.Height);
+                double perSecond = Math.Clamp(area / (lh * lh * 1.6f), 7, 40) * 1.3;
+                spawnDebt += perSecond * Math.Max(0, now - lastNow) / 1000.0;
+                for (; spawnDebt >= 1; spawnDebt--)
+                {
+                    var r = Lines[rnd.Next(Lines.Count)];
+                    float x = r.X + (float)rnd.NextDouble() * r.Width;
+                    float y = r.Y + (float)(rnd.NextDouble() * 1.3 - 0.15) * r.Height;
+                    Stars.Add(new Star(new PointF(x, y), now, 450 + rnd.NextDouble() * 350, lh * (0.28f + (float)rnd.NextDouble() * 0.32f),
+                        (float)rnd.NextDouble() * 90f, rnd.Next(3), lh * (0.3f + (float)rnd.NextDouble() * 0.5f)));
+                }
+            }
+            lastNow = now;
+        }
+
+        public Rectangle Bounds()
+        {
+            var all = Lines.Concat(Prev).Aggregate(Rectangle.Union);
+            int pad = Math.Max(16, (int)(Lines[0].Height * 1.4));
+            return Rectangle.Inflate(all, pad, pad);
+        }
+
+        public void Draw(Graphics g, Point origin, double now)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+            float level = Level(now);
+            if (level <= 0.003f) return;
+            float swap = SwapAt < 0 ? 1 : Smooth((float)((now - SwapAt) / SwapMs));
+            if (swap < 1 && Prev.Count > 0) Halo(g, Prev, origin, level * (1 - swap), -1);
+            float sweep = SweepAt < 0 ? -1 : (float)((now - SweepAt) / SweepMs);
+            Halo(g, Lines, origin, level * swap, sweep);
+
+            foreach (var s in Stars)
+            {
+                float lt = (float)((now - s.T0) / s.Life);
+                if (lt <= 0 || lt >= 1) continue;
+                float scale = (float)Math.Sin(Math.PI * lt);
+                var c = s.Hue switch { 0 => Violet, 1 => Cyan, _ => Gold };
+                DrawStar(g, s.P.X - origin.X, s.P.Y - origin.Y - s.Drift * lt, s.Size * (0.4f + 0.6f * scale), s.Rot + lt * 60f, c, scale * level);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ drawing
+    static void Halo(Graphics g, List<Rectangle> lines, Point origin, float a, float sweep)
+    {
+        if (a <= 0.003f) return;
+        int lh = Math.Max(8, lines[0].Height);
         using var shape = new GraphicsPath();
         foreach (var l in lines)
         {
@@ -200,44 +279,32 @@ static class Sparkle
         for (int k = 5; k >= 1; k--)
             using (var pen = new Pen(Color.FromArgb((int)(16 * a), Violet), lh * 0.16f * k) { LineJoin = LineJoin.Round })
                 g.DrawPath(pen, shape);
-
         // tinted highlight over the text
         using (var fill = new LinearGradientBrush(Rectangle.Inflate(b, 1, 1), Color.FromArgb((int)(70 * a), Violet), Color.FromArgb((int)(62 * a), Cyan), 0f))
             g.FillPath(fill, shape);
         using (var edge = new Pen(Color.FromArgb((int)(120 * a), Violet), Math.Max(1f, lh * 0.06f)))
             g.DrawPath(edge, shape);
 
-        // light sweep, left to right, during the first 70%
-        if (t < 0.7f)
+        // light sweep across the new text
+        if (sweep is > 0 and < 1)
         {
-            float st = Smooth(t / 0.7f), band = Math.Max(lh * 2.2f, b.Width * 0.18f);
+            float st = Smooth(sweep), band = Math.Max(lh * 2.2f, b.Width * 0.18f);
             float sx = b.X - band + st * (b.Width + 2 * band);
             var state = g.Save();
             g.SetClip(shape);
-            using (var veil = new LinearGradientBrush(new RectangleF(sx - band / 2 - 1, b.Y, band + 2, b.Height), Color.FromArgb(0, 255, 255, 255), Color.FromArgb((int)(120 * (1 - st * 0.5f)), 255, 255, 255), 0f))
+            using (var veil = new LinearGradientBrush(new RectangleF(sx - band / 2 - 1, b.Y, band + 2, b.Height), Color.FromArgb(0, 255, 255, 255),
+                       Color.FromArgb((int)(130 * a * (float)Math.Sin(Math.PI * sweep)), 255, 255, 255), 0f))
             {
                 veil.SetBlendTriangularShape(0.5f, 1f);
                 g.FillRectangle(veil, sx - band / 2, b.Y, band, b.Height);
             }
             g.Restore(state);
         }
-
-        // twinkling four-point stars
-        foreach (var s in stars)
-        {
-            float lt = (t - s.T0) / s.Life;
-            if (lt <= 0 || lt >= 1) continue;
-            float scale = (float)Math.Sin(Math.PI * lt);
-            float size = s.Size * (0.4f + 0.6f * scale);
-            var c = s.Hue switch { 0 => Violet, 1 => Cyan, _ => Gold };
-            float cx = s.P.X - origin.X, cy = s.P.Y - origin.Y - s.Drift * lt;
-            DrawStar(g, cx, cy, size, s.Rot + lt * 60f, c, scale);
-        }
     }
 
     static void DrawStar(Graphics g, float cx, float cy, float size, float rot, Color c, float alpha)
     {
-        // halo
+        if (alpha <= 0.01f || size <= 0.5f) return;
         using (var halo = new GraphicsPath())
         {
             halo.AddEllipse(cx - size, cy - size, size * 2, size * 2);
@@ -259,49 +326,76 @@ static class Sparkle
         g.Restore(state);
     }
 
-    /// <summary>Renders sample frames on a fake text line, for previews (Paster.exe --demo-sparkle out.png).</summary>
+    /// <summary>Renders the timeline on a fake text (Paster.exe --demo-sparkle out.png): old text, change, new text.</summary>
     public static void RenderPreview(string file)
     {
-        int lh = 26, fw = 560, fh = 120;
-        var frames = new[] { 0.08f, 0.25f, 0.45f, 0.7f };
-        using var bmp = new Bitmap(fw, fh * frames.Length);
+        int lh = 26, fw = 560, fh = 110;
+        var times = new (double Ms, string Label)[]
+        {
+            (120, "fade in"), (300, "before the change"), (500, "change + sweep"), (800, "new text"), (1150, "fading out"), (1500, "almost gone"),
+        };
+        using var bmp = new Bitmap(fw, fh * times.Length);
         using var g = Graphics.FromImage(bmp);
         g.Clear(Color.FromArgb(32, 33, 36));
         using var font = new Font("Segoe UI", 12f);
         using var small = new Font("Segoe UI", 9f);
-        string text1 = "Hi team, I think we should move the meeting", text2 = "to Thursday. Please let me know.";
-        for (int i = 0; i < frames.Length; i++)
+        const double pasteAt = 420;
+        for (int i = 0; i < times.Length; i++)
         {
-            int y0 = i * fh + 30;
-            var l1 = new Rectangle(40, y0, 400, lh); var l2 = new Rectangle(40, y0 + lh + 4, 270, lh);
-            TextRenderer.DrawText(g, text1, font, l1, Color.Gainsboro, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-            TextRenderer.DrawText(g, text2, font, l2, Color.Gainsboro, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-            var lines = new List<Rectangle> { l1, l2 };
-            Render(g, lines, MakeStars(lines, new Random(7)), Point.Empty, frames[i]);
-            TextRenderer.DrawText(g, $"t = {frames[i]:0.00}", small, new Point(fw - 70, y0), Color.Gray);
+            double now = times[i].Ms;
+            int y0 = i * fh + 25;
+            bool after = now >= pasteAt;
+            var l1 = new Rectangle(40, y0, after ? 400 : 330, lh);
+            var l2 = new Rectangle(40, y0 + lh + 4, 270, lh);
+            var oldLines = new List<Rectangle> { new Rectangle(40, y0, 330, lh) };
+            var newLines = new List<Rectangle> { l1, l2 };
+            TextRenderer.DrawText(g, after ? "Hi team, I think we should move the meeting" : "hey team i think we should moved", font, l1, Color.Gainsboro, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            if (after) TextRenderer.DrawText(g, "to Thursday. Please let me know.", font, l2, Color.Gainsboro, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            var anim = new Anim(oldLines);
+            for (double t = 0; t <= now; t += 16)
+            {
+                if (t >= pasteAt && anim.SwapAt < 0) { anim.MoveTo(newLines, t); anim.End(t); }
+                anim.Update(t);
+            }
+            anim.Draw(g, Point.Empty, now);
+            TextRenderer.DrawText(g, $"{now:0} ms · {times[i].Label}", small, new Point(fw - 150, y0 + 60), Color.Gray);
         }
         bmp.Save(file);
     }
 
     // ------------------------------------------------------------------ window
-    sealed class Overlay : Form
+    public sealed class Effect : Form
     {
-        readonly List<Rectangle> lines;
-        readonly List<Star> stars;
-        readonly Rectangle area;
+        readonly Anim anim;
+        Rectangle area;
         readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
-        readonly System.Diagnostics.Stopwatch clock = new();
+        readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
-        public Overlay(List<Rectangle> lines, Rectangle union)
+        internal Effect(List<Rectangle> lines)
         {
-            this.lines = lines;
-            stars = MakeStars(lines, new Random());
-            int pad = Math.Max(16, (int)(lines[0].Height * 1.4));
-            area = Rectangle.Inflate(union, pad, pad);
+            anim = new Anim(lines);
+            area = anim.Bounds();
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             Bounds = area;
             timer.Tick += (_, _) => Frame();
+            Show();
+            timer.Start();
+            Frame();
         }
+
+        double Now => clock.Elapsed.TotalMilliseconds;
+
+        /// <summary>The text was replaced: the glow moves onto the new text, with a light sweep.</summary>
+        public void MoveTo(List<Rectangle> lines)
+        {
+            if (IsDisposed) return;
+            anim.MoveTo(lines, Now);
+            area = Rectangle.Union(area, anim.Bounds());
+            Bounds = area;
+        }
+
+        /// <summary>Hold a moment, then fade out softly and close.</summary>
+        public void End() { if (!IsDisposed) anim.End(Now); }
 
         protected override bool ShowWithoutActivation => true;
 
@@ -316,22 +410,17 @@ static class Sparkle
             }
         }
 
-        public void Start()
-        {
-            Show();
-            clock.Start(); timer.Start();
-            Frame();
-        }
-
         void Frame()
         {
-            float t = (float)(clock.Elapsed.TotalMilliseconds / Duration);
-            if (t >= 1) { timer.Stop(); timer.Dispose(); Close(); return; }
+            double now = Now;
+            if (now > SafetyMs) anim.End(now); // never stays on screen if the paste got lost
+            if (anim.Done(now)) { timer.Stop(); timer.Dispose(); Close(); return; }
+            anim.Update(now);
             using var bmp = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.Clear(Color.Transparent);
-                Render(g, lines, stars, area.Location, t);
+                anim.Draw(g, area.Location, now);
             }
             Native.ShowLayered(Handle, bmp, area.X, area.Y);
         }

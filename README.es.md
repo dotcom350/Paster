@@ -43,7 +43,7 @@
 | ✍️ **Funciona en cualquier programa** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, el navegador… El resultado sustituye tu selección. |
 | ⚡ **13 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, corregir código. |
 | 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
-| ✨ **Destello mágico** | Un breve resplandor con chispas sobre el texto reemplazado, para que veas exactamente qué cambió. |
+| ✨ **Destello mágico** | Un resplandor aparece suave sobre tu selección, el texto cambia debajo, pasa al texto nuevo y se desvanece suave, para que veas exactamente qué cambió. |
 | 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
 | 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
 | 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |

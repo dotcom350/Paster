@@ -31,8 +31,11 @@ static class TextGrabber
         await Native.WaitModifiersReleasedAsync(800);
         // where the selection is, so the sparkle can show what was replaced (never waits more than 250 ms)
         var before = Sparkle.Enabled ? await TextLocator.SelectionAsync(250) : null;
+        // the glow appears softly over the old text first, and the change happens under it
+        var fx = Sparkle.Enabled ? Sparkle.Begin(before?.Lines) : null;
+        if (fx != null) await Task.Delay(Sparkle.FadeInMs);
         Native.SendCtrl('V');
-        if (Sparkle.Enabled) _ = Sparkle.AfterPasteAsync(target, before);
+        if (Sparkle.Enabled) _ = Sparkle.FinishAsync(fx, target, before);
         await Task.Delay(500);
         Restore(backup);
     }

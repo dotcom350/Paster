@@ -3,6 +3,13 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.7] - 2026-12-15
+
+### Improved
+- **The sparkle now starts before the change.** It fades in softly over the text you selected, the
+  text is replaced underneath it, then the glow moves onto the new text with a light sweep and fades
+  out slowly. About 2 seconds in total, with no abrupt start or end.
+
 ## [1.4.6] - 2026-12-15
 
 ### New

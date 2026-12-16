@@ -43,7 +43,7 @@
 | ✍️ **Works in every app** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, the browser… The result replaces your selection. |
 | ⚡ **13 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, fix code. |
 | 🧩 **Your own actions** | Write your own instruction and give it its own shortcut. |
-| ✨ **Magic sparkle** | A short glow and sparkles over the replaced text, so you see exactly what changed. |
+| ✨ **Magic sparkle** | A glow fades in over your selection, the text changes underneath it, then it moves onto the new text and fades out softly, so you see exactly what changed. |
 | 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
 | 🎙️ **Voice dictation with GPT** | Speak and the text appears at the cursor. Optionally the AI cleans it up first. |
 | 🤖 **The AI you already have** | Your ChatGPT Plus/Pro plan (no API key), OpenAI, Claude, OpenRouter, local Ollama or any OpenAI-compatible API. |

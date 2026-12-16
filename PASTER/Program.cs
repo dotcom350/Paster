@@ -52,20 +52,22 @@ static class Program
                 var lines = TextLocator.Replaced(sel, caret);
                 File.WriteAllText(args[1] + ".txt", $"selection={string.Join(";", sel?.Lines ?? new())} field={sel?.Field} caret={caret} lines={string.Join(";", lines)}");
                 if (lines.Count == 0) return;
-                Sparkle.Play(lines);
-                var area = Rectangle.Inflate(lines.Aggregate(Rectangle.Union), 60, 40);
-                var shot = new System.Windows.Forms.Timer { Interval = 380 };
+                // real flow: paste a replacement with the sparkle, and take screenshots along the way
+                var area = Rectangle.Inflate(lines.Aggregate(Rectangle.Union), 60, 50);
+                area.Height += 40;
+                int n = 0;
+                var shot = new System.Windows.Forms.Timer { Interval = 150 };
                 shot.Tick += (_, _) =>
                 {
-                    shot.Dispose();
                     using var bmp = new Bitmap(area.Width, area.Height);
                     using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
-                    bmp.Save(args[1]);
-                    var end = new System.Windows.Forms.Timer { Interval = 1200 };
-                    end.Tick += (_, _) => Application.Exit();
-                    end.Start();
+                    bmp.Save(args[1].Replace(".png", $"-{n++ * 150}ms.png"));
+                    if (n > 12) Application.Exit();
                 };
                 shot.Start();
+                var go = new System.Windows.Forms.Timer { Interval = 10 };   // start inside the message loop (UI thread)
+                go.Tick += (_, _) => { go.Dispose(); _ = TextGrabber.PasteAsync(target, "Hi team, I think we should move the meeting to Thursday, because half of us will be out on Wednesday. Please let me know what you think."); };
+                go.Start();
                 Application.Run();
                 return;
             }
