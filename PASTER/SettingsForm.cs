@@ -352,7 +352,8 @@ class SettingsForm : Form
         ed.Caption(L.T("Instruction for the AI (any language)", "Instrucción para la IA (en cualquier idioma)"));
         var instr = ed.Add(new InputBox(L.T("Describe what the AI should do with the selected text…", "Describe qué debe hacer la IA con el texto seleccionado…"), "", true), Ui.S(170), Ui.S(14));
         ed.Caption(L.T("Keyboard shortcut · Delete to remove", "Atajo de teclado · Supr para quitarlo"));
-        var key = ed.Add(new HotkeyBox(""), Ui.S(40), Ui.S(18), 0, Ui.S(260));
+        var key = ed.Add(new HotkeyBox(""), Ui.S(40), Ui.S(4), 0, Ui.S(260));
+        var keyNote = ed.Add(Ui.Lbl("", Ui.F(9f), Ui.AccentFg, ContentAlignment.TopLeft), Ui.S(34), Ui.S(4));
         var up = new FlatBtn(L.T("Up", "Subir"), FlatBtn.Kinds.Ghost, Ui.GUp);
         var down = new FlatBtn(L.T("Down", "Bajar"), FlatBtn.Kinds.Ghost, Ui.GDown);
         var del = new FlatBtn(L.T("Delete", "Eliminar"), FlatBtn.Kinds.Danger, Ui.GDelete);
@@ -391,8 +392,38 @@ class SettingsForm : Form
         };
         name.Box.TextChanged += (_, _) => { if (!loading && Sel() is { } p) { p.Name = name.Text; list.Invalidate(); } };
         instr.Box.TextChanged += (_, _) => { if (!loading && Sel() is { } p) p.Instruction = instr.Text; };
-        key.Changed += hk => { if (Sel() is { } p) { p.Hotkey = hk; list.Invalidate(); } };
+        key.Changed += hk =>
+        {
+            if (Sel() is not { } p) return;
+            if (IsMainHotkey(hk)) { keyNote.Text = MainTakenNote(hk); key.Text = p.Hotkey; return; }
+            keyNote.Text = FreeHotkey(hk, p) ?? "";
+            p.Hotkey = hk; list.Invalidate();
+        };
+        list.SelectedIndexChanged += (_, _) => keyNote.Text = "";
         if (cfg.Prompts.Count > 0) list.SelectedIndex = 0;
+    }
+
+    // ------------------------------------------------------------ one shortcut, one job
+    bool IsMainHotkey(string hk) => hk != "" && string.Equals(hk, cfg.MainHotkey, StringComparison.OrdinalIgnoreCase);
+
+    static string MainTakenNote(string hk) =>
+        L.F("{0} is the main Paster shortcut. Choose another one.", "{0} es el atajo principal de Paster. Elige otro.", HotkeyText.Display(hk));
+
+    /// <summary>
+    /// Gives <paramref name="hk"/> to <paramref name="owner"/> only: an action or dictation that had it loses it,
+    /// so one shortcut never does two things. Returns a note saying what lost it, or null.
+    /// </summary>
+    string? FreeHotkey(string hk, object owner)
+    {
+        if (string.IsNullOrEmpty(hk)) return null;
+        var lost = new List<string>();
+        foreach (var p in cfg.Prompts)
+            if (!ReferenceEquals(p, owner) && string.Equals(p.Hotkey, hk, StringComparison.OrdinalIgnoreCase)) { p.Hotkey = ""; lost.Add("«" + p.Name + "»"); }
+        if (!ReferenceEquals(cfg.Dictation, owner) && string.Equals(cfg.Dictation.Hotkey, hk, StringComparison.OrdinalIgnoreCase))
+        { cfg.Dictation.Hotkey = ""; lost.Add(L.T("Dictation", "Dictado")); }
+        if (lost.Count == 0) return null;
+        lbPrompts?.Invalidate();
+        return L.F("{0} was used by {1}; it now works only here.", "{0} lo usaba {1}; ahora solo funciona aquí.", HotkeyText.Display(hk), string.Join(", ", lost));
     }
 
     void DrawPrompt(object? s, DrawItemEventArgs e)
@@ -504,7 +535,7 @@ class SettingsForm : Form
             Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(20), Ui.S(16));
         key.Caption(L.T("Or record your own: click the box and press the keys (F1–F12 work alone)", "O graba el tuyo: haz clic en la casilla y pulsa las teclas (F1–F12 sirven solas)"));
         var hk = key.Add(new HotkeyBox(cfg.MainHotkey == HotkeyText.DoubleCtrl ? "" : cfg.MainHotkey), Ui.S(40), Ui.S(12), 0, Ui.S(300));
-        hk.Changed += h => { if (h != "") { cfg.MainHotkey = h; BeginInvoke(() => ShowPage(PageGeneral)); } };
+        hk.Changed += h => { if (h != "") { FreeHotkey(h, cfg); cfg.MainHotkey = h; BeginInvoke(() => ShowPage(PageGeneral)); } };
         key.Add(Ui.Lbl(L.T("Current shortcut: ", "Atajo actual: ") + HotkeyText.Display(cfg.MainHotkey), Ui.Semi(10f), Ui.AccentFg), Ui.S(22), Ui.S(12));
         var tSilent = key.Add(new Toggle(L.T("Fix instantly, without showing anything", "Corregir al instante, sin mostrar nada"),
             L.T("Corrects and replaces the selected text by itself. Nothing selected: the menu opens.",
@@ -656,8 +687,18 @@ class SettingsForm : Form
         var tOn = main.Add(new Toggle(L.T("Enable dictation", "Activar dictado"), L.T("Microphone button in Paster, tray menu and a global shortcut.", "Botón de micrófono en Paster, menú de la bandeja y un atajo global."), d.Enabled), Ui.S(52), Ui.S(12));
         tOn.CheckedChanged += () => d.Enabled = tOn.Checked;
         main.Caption(L.T("Shortcut · press once to start, again to finish · Delete to remove", "Atajo · púlsalo para empezar y otra vez para terminar · Supr para quitarlo"));
-        var hk = main.Add(new HotkeyBox(d.Hotkey), Ui.S(40), Ui.S(8), 0, Ui.S(300));
-        hk.Changed += h => d.Hotkey = h;
+        var hk = main.Add(new HotkeyBox(d.Hotkey), Ui.S(40), Ui.S(4), 0, Ui.S(300));
+        string offNote = L.T("Dictation is off, so this shortcut does nothing: turn it on above.", "El dictado está desactivado, así que este atajo no hace nada: actívalo arriba.");
+        var hkNote = main.Add(Ui.Lbl(d.Enabled || d.Hotkey == "" ? "" : offNote,
+            Ui.F(9f), Ui.AccentFg, ContentAlignment.TopLeft), Ui.S(34), Ui.S(4));
+        hk.Changed += h =>
+        {
+            if (IsMainHotkey(h)) { hkNote.Text = MainTakenNote(h); hk.Text = d.Hotkey; return; }
+            hkNote.Text = FreeHotkey(h, d) ?? "";
+            d.Hotkey = h;
+            if (h != "" && !tOn.Checked) tOn.Checked = true;   // recording a dictation shortcut means you want dictation
+        };
+        tOn.CheckedChanged += () => { if (tOn.Checked && hkNote.Text == offNote) hkNote.Text = ""; };
         tbDictKey = null;
         main.Add(Ui.Lbl(L.T("Put the cursor where you want the text, press the shortcut, speak, and press it again.", "Pon el cursor donde quieras el texto, pulsa el atajo, habla y vuelve a pulsarlo."), Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(20), 0);
         AddCard(main);

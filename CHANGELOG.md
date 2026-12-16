@@ -3,6 +3,15 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.14] - 2026-12-15
+
+### Fixed
+- **One shortcut, one job**: giving dictation (or an action) a shortcut that another action already used, such as
+  Ctrl+D for "Make it professional", left the other action winning and dictation doing nothing. Now the shortcut
+  moves to where you just set it, and Settings tells you which action lost it. Shortcuts already repeated are
+  repaired when Paster starts (dictation keeps its own).
+- Recording a dictation shortcut turns dictation on, and Settings warns when dictation is off.
+
 ## [1.4.13] - 2026-12-15
 
 ### Fixed

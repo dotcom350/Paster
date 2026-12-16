@@ -84,7 +84,7 @@ public class AppConfig
     /// <summary>Short magic glow over the text Paster just replaced.</summary>
     public bool SparkleOnReplace { get; set; } = true;
 
-    const int CurrentVersion = 4;
+    const int CurrentVersion = 5;
 
     public static readonly string[] ProviderIds = { "chatgpt", "openai", "openrouter", "anthropic", "ollama", "custom" };
 
@@ -306,6 +306,15 @@ public class AppConfig
             if (c.Prompts.FirstOrDefault(p => p.BuiltIn == "prompt") is { Hotkey: "" } pr
                 && c.MainHotkey != key && c.Dictation?.Hotkey != key && !c.Prompts.Any(p => p.Hotkey == key))
                 pr.Hotkey = key;
+        }
+        if (c.ConfigVersion < 5)
+        {
+            // 1.4.14: one shortcut, one job. Before, an action and dictation could share one and only the action ran.
+            string dk = c.Dictation?.Hotkey ?? "";
+            if (dk != "")
+                foreach (var p in c.Prompts.Where(p => string.Equals(p.Hotkey, dk, StringComparison.OrdinalIgnoreCase))) p.Hotkey = "";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { c.MainHotkey };
+            foreach (var p in c.Prompts.Where(p => p.Hotkey != "")) if (!seen.Add(p.Hotkey)) p.Hotkey = "";
         }
         c.ConfigVersion = CurrentVersion;
         L.Lang = c.Language;
