@@ -3,6 +3,13 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.13] - 2026-12-15
+
+### Fixed
+- **Improve prompt for AI**: with a short text or one not written as a request ("this is a test of the shortcut"),
+  the AI could rewrite its own instructions instead of your text. The prompt is now always about your topic, with
+  capitalized labels (Goal:, Context:…). Installations that never edited the action get the new instruction.
+
 ## [1.4.12] - 2026-12-15
 
 ### Fixed
