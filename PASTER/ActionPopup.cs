@@ -3,11 +3,13 @@ namespace Paster;
 /// <summary>Overlay next to the cursor: pick an action or type an instruction, watch the result stream, replace.</summary>
 class ActionPopup : Form
 {
-    record Entry(string Title, string Instruction, string Hotkey, bool Custom, string Glyph);
+    record Entry(string Title, string Instruction, string Hotkey, bool Custom, string Glyph, bool BuiltIn = false);
 
     readonly AppConfig cfg;
     readonly IntPtr target;
-    readonly string source;
+    string source;
+    bool typedSource;
+    string? needText;   // shown when a built-in action was picked with no text to work on
     readonly InputBox input;
     readonly ListBox list = new();
     readonly Card resultCard;
@@ -175,8 +177,8 @@ class ActionPopup : Form
 
         // selected text
         Ui.FillRound(g, Ui.Surface, sourceRect, Ui.S(10));
-        string label = HasSource ? L.F("SELECTED TEXT · {0} characters", "TEXTO SELECCIONADO · {0} caracteres", source.Length) : L.T("NO SELECTION · text will be inserted at the cursor", "SIN SELECCIÓN · el texto se insertará donde está el cursor");
-        TextRenderer.DrawText(g, label, Ui.Semi(7.5f), new Rectangle(sourceRect.X + Ui.S(12), sourceRect.Y + Ui.S(8), sourceRect.Width - Ui.S(24), Ui.S(16)), Ui.Faint, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        string label = typedSource ? L.F("YOUR TEXT · {0} characters · the result will be inserted at the cursor", "TU TEXTO · {0} caracteres · el resultado se insertará donde está el cursor", source.Length) : HasSource ? L.F("SELECTED TEXT · {0} characters", "TEXTO SELECCIONADO · {0} caracteres", source.Length) : L.T("NO SELECTION · text will be inserted at the cursor", "SIN SELECCIÓN · el texto se insertará donde está el cursor");
+        TextRenderer.DrawText(g, needText ?? label, Ui.Semi(7.5f), new Rectangle(sourceRect.X + Ui.S(12), sourceRect.Y + Ui.S(8), sourceRect.Width - Ui.S(24), Ui.S(16)), needText != null ? Ui.AccentFg : Ui.Faint, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         if (HasSource)
             TextRenderer.DrawText(g, Flat(source), Ui.F(9.5f), new Rectangle(sourceRect.X + Ui.S(12), sourceRect.Y + Ui.S(26), sourceRect.Width - Ui.S(24), sourceRect.Height - Ui.S(32)), Ui.Muted,
                 TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.TextBoxControl);
@@ -226,9 +228,11 @@ class ActionPopup : Form
         string q = input.Text.Trim();
         var items = new List<Entry>();
         if (q.Length > 0) items.Add(new Entry(L.F("Use instruction: “{0}”", "Usar instrucción: “{0}”", q), q, "Enter", true, Ui.GSend));
+        // nothing selected and the typed text names no action: it is the text to work on, so offer every action for it
+        bool typedIsText = TypedIsText(q);
         foreach (var p in cfg.Prompts)
-            if (q.Length == 0 || p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase))
-                items.Add(new Entry(p.Name, p.Instruction, p.Hotkey, false, Ui.GlyphFor(p.Name)));
+            if (q.Length == 0 || typedIsText || p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+                items.Add(new Entry(p.Name, p.Instruction, p.Hotkey, false, Ui.GlyphFor(p.Name), !string.IsNullOrEmpty(p.BuiltIn)));
         list.BeginUpdate();
         list.Items.Clear();
         foreach (var it in items) list.Items.Add(it);
@@ -259,8 +263,33 @@ class ActionPopup : Form
 
     void RunSelected()
     {
-        if (list.SelectedItem is Entry it) Run(it.Instruction, it.Custom ? null : it.Title);
+        if (list.SelectedItem is not Entry it) return;
+        if (!HasSource && it.BuiltIn)
+        {
+            // built-in actions work on a text: without a selection, use what was typed, never the instruction itself
+            string q = input.Text.Trim();
+            if (!TypedIsText(q))
+            {
+                input.Text = "";
+                needText = L.F("“{0}” needs a text: select it first, or write it here and choose the action", "«{0}» necesita un texto: selecciónalo primero, o escríbelo aquí y elige la acción", it.Title);
+                input.Box.Focus(); Invalidate();
+                return;
+            }
+            source = q; typedSource = true;
+        }
+        Run(it.Instruction, it.Custom ? null : it.Title);
     }
+
+    /// <summary>Preview mode: type a text into the box and click the given built-in action, as a user would.</summary>
+    internal void DemoPick(string typed, string builtIn)
+    {
+        input.Text = typed;
+        var name = cfg.Prompts.First(p => p.BuiltIn == builtIn).Name;
+        list.SelectedIndex = list.Items.Cast<Entry>().ToList().FindIndex(e => e.Title == name);
+        RunSelected();
+    }
+
+    bool TypedIsText(string q) => !HasSource && q.Length > 0 && !cfg.Prompts.Any(p => p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase));
 
     // ------------------------------------------------------------- keyboard
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

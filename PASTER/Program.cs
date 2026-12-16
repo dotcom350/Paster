@@ -94,8 +94,10 @@ static class Program
                 // --demo-popup [action-id] [text]: runs a built-in action (default "professional") on a sample text
                 var action = args.Length > 1 ? cfg.Prompts.FirstOrDefault(x => x.BuiltIn == args[1]) ?? cfg.Prompts.First(x => x.BuiltIn == "professional") : null;
                 string sample = args.Length > 2 ? args[2] : "hey team, i think we should moved the meeting to thursday because half of us is out on wednesday, let me know";
-                var p = new ActionPopup(cfg, IntPtr.Zero, sample) { KeepOpen = true, ShowInTaskbar = true };
-                if (action != null) p.Shown += (_, _) => p.Run(action.Instruction, action.Name);
+                // --demo-popup <action-id> <text> typed: nothing selected, the text is typed in the box and the action clicked
+                bool typed = args.Length > 3 && args[3] == "typed";
+                var p = new ActionPopup(cfg, IntPtr.Zero, typed ? "" : sample) { KeepOpen = true, ShowInTaskbar = true };
+                if (action != null) p.Shown += (_, _) => { if (typed) p.DemoPick(sample, action.BuiltIn); else p.Run(action.Instruction, action.Name); };
                 Application.Run(p);
             }
             return;

@@ -3,6 +3,13 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.9] - 2026-12-15
+
+### Fixed
+- **Improve prompt for AI** (and the other built-in actions) no longer answer with their own instructions when
+  nothing is selected. Select the text first, or write it in the Paster window and pick the action: it now works
+  on what you wrote and inserts the result at the cursor. With nothing typed it tells you what it needs.
+
 ## [1.4.8] - 2026-12-15
 
 ### New
