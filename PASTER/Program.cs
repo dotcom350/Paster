@@ -40,6 +40,7 @@ static class Program
             {
                 var dp = new DictationPopup(cfg, IntPtr.Zero) { ShowInTaskbar = true };
                 if (args.Length > 1 && args[1] == "error") dp.DemoError = true;  // preview the "microphone blocked" state
+                if (args.Length > 2 && args[1] == "wav") dp.DemoWav = File.ReadAllBytes(args[2]);  // whole flow on a recording, no paste
                 Application.Run(dp);
                 return;
             }

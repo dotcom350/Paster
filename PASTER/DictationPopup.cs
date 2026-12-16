@@ -116,10 +116,15 @@ class DictationPopup : Form
     /// <summary>Preview only (--demo-dictation error): open straight in the error state.</summary>
     public bool DemoError { get; set; }
 
+    /// <summary>Test only (--demo-dictation wav <file>): runs the whole flow on this audio instead of the microphone, and never pastes.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public byte[]? DemoWav { get; set; }
+
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
         if (DemoError) Fail(Recorder.Explain(Recorder.Quality.Muted), Recorder.Quality.Muted);
+        else if (DemoWav != null) { SetStage(Stage.Recording); Finish(); }
         else StartRecording();
     }
 
@@ -189,7 +194,7 @@ class DictationPopup : Form
     /// <summary>Stops recording and transcribes (also called when the dictation hotkey is pressed again).</summary>
     public async void Finish()
     {
-        if (stage != Stage.Recording || rec == null) return;
+        if (stage != Stage.Recording || (rec == null && DemoWav == null)) return;
         tick.Stop();
         var r = rec; rec = null;
         SetStage(Stage.Transcribing);            // instant feedback; the device is released in the background
@@ -198,7 +203,7 @@ class DictationPopup : Form
         bool timedOut = false;
         try
         {
-            var take = await r.StopAsync();
+            var take = r != null ? await r.StopAsync() : new Recorder.Take(DemoWav!, Recorder.Quality.Ok, TimeSpan.FromSeconds(DemoWav!.Length / 32000.0));
             if (IsDisposed || token.IsCancellationRequested) return;
             if (take.Quality != Recorder.Quality.Ok) { Fail(Recorder.Explain(take.Quality), take.Quality); return; }
             // never leave the user waiting forever: about a minute, a bit more for long recordings
@@ -209,6 +214,10 @@ class DictationPopup : Form
             if (IsDisposed || token.IsCancellationRequested) return;
             if (result.Length == 0) { Fail(L.T("No speech recognised.", "No se reconoció ninguna voz.")); return; }
             text.Text = result;
+            // transcribed: no longer "Transcribing" (Insert refuses to paste while it is, which left the
+            // spinner turning forever with automatic insert on and automatic improve off)
+            stage = Stage.Review;
+            Log.Info($"dictation: transcribed {take.Length.TotalSeconds:0.0} s of audio, {result.Length} chars");
             if (cfg.Dictation.AutoImprove)
             {
                 await Improve(cfg.ImproveInstruction(), L.T("Improve", "Mejorar"), thenReview: !cfg.Dictation.AutoInsert);
@@ -281,6 +290,7 @@ class DictationPopup : Form
         if (t.Length == 0 || stage is Stage.Improving or Stage.Transcribing || leaving) return;
         leaving = true;
         Hide();
+        if (DemoWav != null) { Log.Info("dictation demo: would insert: " + t); Close(); return; }
         await TextGrabber.PasteAsync(target, t);
         Close();
     }

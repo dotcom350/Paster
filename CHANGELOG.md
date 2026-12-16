@@ -3,6 +3,13 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.12] - 2026-12-15
+
+### Fixed
+- **Dictation shortcut**: with "Insert automatically" on and "Clean up automatically" off, the text was
+  transcribed but never inserted, and the window kept spinning. It now inserts the text as soon as it arrives,
+  as fast as the microphone inside the Paster window.
+
 ## [1.4.11] - 2026-12-15
 
 ### Changed
