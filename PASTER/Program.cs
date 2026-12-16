@@ -12,6 +12,7 @@ static class Program
             var cfg = AppConfig.Load();
             if (Environment.GetEnvironmentVariable("PASTER_THEME") is { Length: > 0 } th) Ui.SetTheme(th);
             if (Environment.GetEnvironmentVariable("PASTER_LANG") is { Length: > 0 } lg) { L.Lang = lg; cfg.LocalizePrompts(); }
+            if (Environment.GetEnvironmentVariable("PASTER_WORDS") == "1") cfg.TypeWordByWord = true;   // preview word by word
             if (args[0] == "--demo-icons")
             {
                 var names = ReiconData.Bodies.Keys.ToList();

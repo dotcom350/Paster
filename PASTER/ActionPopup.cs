@@ -42,6 +42,10 @@ class ActionPopup : Form
 
     void EndGlow() { glow?.Fx.End(); glow = null; }
 
+    // word-by-word reveal of the result (when "Word by word" is on)
+    readonly System.Windows.Forms.Timer reveal = new() { Interval = TextGrabber.WordMs };
+    Action? revealTick;
+
     static int W => Ui.S(540);
     static int P => Ui.S(14);
     bool HasSource => !string.IsNullOrWhiteSpace(source);
@@ -54,7 +58,8 @@ class ActionPopup : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = Ui.Bg; ForeColor = Ui.Text; Font = Ui.F(10f);
         DoubleBuffered = true;
-        FormClosed += (_, _) => EndGlow();
+        FormClosed += (_, _) => { EndGlow(); reveal.Dispose(); };
+        reveal.Tick += (_, _) => revealTick?.Invoke();
 
         input = new InputBox(HasSource ? L.T("Type an instruction or search actions…", "Escribe una instrucción o busca una acción…") : L.T("What should I write? e.g. an email asking for a day off", "¿Qué quieres escribir? Ej.: un correo para pedir un día libre"), Ui.GSearch);
         input.Box.TextChanged += (_, _) => { if (!resultMode) { Fill(); LayoutMode(); } };
@@ -356,6 +361,21 @@ class ActionPopup : Form
 
         string system = HasSource ? Ai.EditSystem : Ai.GenerateSystem;
         var sb = new System.Text.StringBuilder();
+        // word by word, like a chatbot: a timer reveals what has arrived one word at a time
+        bool wordByWord = cfg.TypeWordByWord, streamDone = false;
+        int shownLen = 0;
+        reveal.Stop();
+        revealTick = () =>
+        {
+            if (token.IsCancellationRequested || IsDisposed) { reveal.Stop(); return; }
+            string all = sb.ToString();
+            int cut = TextGrabber.NextCut(all, shownLen, streamDone);
+            if (cut <= shownLen) return;
+            shownLen = cut;
+            result.Text = all[..cut].Replace("\r\n", "\n").Replace("\n", "\r\n");
+            result.SelectionStart = result.TextLength; result.ScrollToCaret();
+        };
+        if (wordByWord) reveal.Start();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -363,10 +383,18 @@ class ActionPopup : Form
             {
                 if (token.IsCancellationRequested || IsDisposed) return;
                 sb.Append(d);
+                status.Text = L.T("Writing…", "Escribiendo…");
+                if (wordByWord) return;   // the reveal timer shows it word by word
                 result.Text = sb.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n");
                 result.SelectionStart = result.TextLength; result.ScrollToCaret();
-                status.Text = L.T("Writing…", "Escribiendo…");
             }, token);
+            if (wordByWord)
+            {
+                streamDone = true;
+                while (shownLen < sb.Length && !token.IsCancellationRequested && !IsDisposed) await Task.Delay(30);
+                reveal.Stop();
+                result.Text = sb.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n");
+            }
             if (IsDisposed || token.IsCancellationRequested) return;
             result.Text = Ai.Clean(result.Text);
             result.SelectionStart = 0; result.ScrollToCaret();
@@ -403,7 +431,8 @@ class ActionPopup : Form
         leaving = true;
         Hide();
         var g = glow; glow = null;
-        await TextGrabber.PasteAsync(target, text, g);
+        if (cfg.TypeWordByWord) await TextGrabber.TypeAsync(target, () => (text, true), g);
+        else await TextGrabber.PasteAsync(target, text, g);
         Close();
     }
 

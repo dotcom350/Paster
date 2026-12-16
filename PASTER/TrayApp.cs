@@ -236,6 +236,25 @@ class TrayApp : ApplicationContext
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var sb = new System.Text.StringBuilder();
+            if (cfg.TypeWordByWord)
+            {
+                // word by word, like a chatbot: typing starts with the first words while the AI keeps writing
+                bool done = false;
+                pasted = true;   // the glow goes with the typing
+                var typing = TextGrabber.TypeAsync(target, () => { lock (sb) return (sb.ToString(), done); }, glow);
+                try { await Ai.StreamAsync(cfg, Ai.EditSystem, Ai.BuildUser(action.Instruction, text), d => { lock (sb) sb.Append(d); }, cts.Token); }
+                finally { lock (sb) done = true; }
+                bool ok = await typing;
+                if (Ai.Clean(sb.ToString()).Length == 0) throw new Exception(L.T("The AI returned an empty response.", "La IA devolvió una respuesta vacía."));
+                if (!ok)
+                {
+                    TextGrabber.Copy(Ai.Clean(sb.ToString()));
+                    Balloon(3000, "Paster", L.T("You switched windows, so Paster stopped writing. The full text is in the clipboard.",
+                                                "Cambiaste de ventana y Paster dejó de escribir. El texto completo está en el portapapeles."), ToolTipIcon.Info);
+                }
+                Log.Info($"silent action done word by word ({action.BuiltIn})");
+                return;
+            }
             await Ai.StreamAsync(cfg, Ai.EditSystem, Ai.BuildUser(action.Instruction, text), d => { lock (sb) sb.Append(d); }, cts.Token);
             string result = Ai.Clean(sb.ToString());
             if (string.IsNullOrWhiteSpace(result)) throw new Exception(L.T("The AI returned an empty response.", "La IA devolvió una respuesta vacía."));

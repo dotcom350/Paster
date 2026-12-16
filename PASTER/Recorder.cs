@@ -84,15 +84,72 @@ sealed class Recorder : IDisposable
         }
     }
 
-    void OnData(object? s, WaveInEventArgs e)
+    // ---- live dictation: voice / pause detection, so the text can be written at every pause
+    long segStart;          // byte offset in pcm where the part not yet handed out starts
+    int voicedBuffers;      // 50 ms buffers with voice in that part
+    double floor = -1;      // background noise level (peak), adapts slowly
+    long lastVoiceMs;       // clock time of the last buffer with voice
+
+    /// <summary>The part not handed out yet contains real speech (not just a click or noise).</summary>
+    public bool SegmentHasVoice { get { lock (pcm) return voicedBuffers >= 4; } }
+    /// <summary>Time since the voice was last heard (since the start if never).</summary>
+    public TimeSpan SilenceFor => TimeSpan.FromMilliseconds(clock.ElapsedMilliseconds - Interlocked.Read(ref lastVoiceMs));
+
+    /// <summary>Hands out the audio recorded since the last cut, as a WAV take, and keeps recording.</summary>
+    public Take CutSegment()
     {
-        lock (pcm) pcm.Write(e.Buffer, 0, e.BytesRecorded);
-        int peak = 0;
-        for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
+        byte[] data;
+        lock (pcm) { data = SegmentBytes(); segStart = pcm.Length; voicedBuffers = 0; }
+        return Analyse(data);
+    }
+
+    byte[] SegmentBytes()
+    {
+        int from = (int)Math.Min(segStart, pcm.Length);
+        var all = pcm.GetBuffer();
+        var data = new byte[pcm.Length - from];
+        Buffer.BlockCopy(all, from, data, 0, data.Length);
+        return data;
+    }
+
+    void OnData(object? s, WaveInEventArgs e) => Feed(e.Buffer, e.BytesRecorded);
+
+    bool fake;
+
+    /// <summary>Test only: plays 16 kHz mono 16-bit PCM into the recorder in real time instead of the microphone.</summary>
+    public void StartFake(byte[] pcm16k)
+    {
+        fake = true;
+        clock.Start();
+        Task.Run(async () =>
         {
-            int v = Math.Abs((int)BitConverter.ToInt16(e.Buffer, i));
+            for (int i = 0; i < pcm16k.Length && !stopping; i += 1600)
+            {
+                int n = Math.Min(1600, pcm16k.Length - i);
+                var b = new byte[n]; Buffer.BlockCopy(pcm16k, i, b, 0, n);
+                Feed(b, n);
+                await Task.Delay(50);
+            }
+        });
+    }
+
+    void Feed(byte[] buffer, int bytes)
+    {
+        int peak = 0;
+        for (int i = 0; i + 1 < bytes; i += 2)
+        {
+            int v = Math.Abs((int)BitConverter.ToInt16(buffer, i));
             if (v > peak) peak = v;
         }
+        // voice = clearly above the background noise, which follows quiet moments down fast and noise up slowly
+        if (floor < 0 || peak < floor) floor = peak; else floor += (peak - floor) * 0.01;
+        bool voice = peak > Math.Max(250, floor * 3.5);
+        lock (pcm)
+        {
+            pcm.Write(buffer, 0, bytes);
+            if (voice) voicedBuffers++;
+        }
+        if (voice) Interlocked.Exchange(ref lastVoiceMs, clock.ElapsedMilliseconds);
         float target = (float)Math.Clamp(Math.Sqrt(peak / 32768.0) * 1.4, 0, 1);
         Level = target > Level ? Level + (target - Level) * 0.6f : Level + (target - Level) * 0.25f;
         if (!stopping && Elapsed >= MaxLength)
@@ -109,11 +166,12 @@ sealed class Recorder : IDisposable
     {
         stopping = true;
         clock.Stop();
+        if (fake) deviceStopped.TrySetResult();
         var stop = Task.Run(() => { try { wave.StopRecording(); } catch { } });
         // the last buffers arrive just after waveInStop; don't wait forever for a misbehaving driver
         await Task.WhenAny(Task.WhenAll(stop, deviceStopped.Task), Task.Delay(1500)).ConfigureAwait(false);
         byte[] data;
-        lock (pcm) data = pcm.ToArray();
+        lock (pcm) data = SegmentBytes();   // what wasn't handed out by CutSegment yet (all of it, normally)
         Release();
         var take = await Task.Run(() => Analyse(data)).ConfigureAwait(false);
         return take;

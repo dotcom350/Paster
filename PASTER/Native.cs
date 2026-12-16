@@ -59,6 +59,25 @@ static class Native
         SendKeys(Key(VK_CONTROL, false), Key(vk, false), Key(vk, true), Key(VK_CONTROL, true));
     }
 
+    /// <summary>
+    /// Types text into the focused app as Unicode characters, without the clipboard. A new line is sent as
+    /// Shift+Enter, so chat apps add a line instead of sending the message; \r is ignored.
+    /// </summary>
+    public static void TypeText(string text)
+    {
+        const uint KEYEVENTF_UNICODE = 4;
+        const ushort VK_SHIFT = 0x10, VK_RETURN = 0x0D;
+        var list = new List<INPUT>(text.Length * 2);
+        foreach (char c in text)
+        {
+            if (c == '\r') continue;
+            if (c == '\n') { list.AddRange(new[] { Key(VK_SHIFT, false), Key(VK_RETURN, false), Key(VK_RETURN, true), Key(VK_SHIFT, true) }); continue; }
+            list.Add(new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { wScan = c, dwFlags = KEYEVENTF_UNICODE } } });
+            list.Add(new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { wScan = c, dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } } });
+        }
+        if (list.Count > 0) SendKeys(list.ToArray());
+    }
+
     // ---- per-pixel alpha windows
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);

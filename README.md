@@ -44,6 +44,8 @@
 | ⚡ **14 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, **improve a prompt for AI**, fix code. |
 | 🧩 **Your own actions** | Write your own instruction and give it its own shortcut. |
 | ✨ **Magic sparkle** | Your selection glows from the moment you run a command, while the AI writes; then the glow moves onto the whole new text and fades out softly, so you see exactly what changed. |
+| ⌨️ **Word by word** | Optional: the result is written in your app word by word, like in an AI chat, starting while the AI still writes (General → Behavior). |
+| 🎙️ **Write while you speak** | Dictation writes each phrase at the cursor when you pause; Enter, the shortcut or a long silence finishes. |
 | 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
 | 🎙️ **Voice dictation with GPT** | Speak and the text appears at the cursor. Optionally the AI cleans it up first. |
 | 🤖 **The AI you already have** | Your ChatGPT Plus/Pro plan (no API key), OpenAI, Claude, OpenRouter, local Ollama or any OpenAI-compatible API. |
@@ -126,6 +128,8 @@ So you always see what Paster changed, a soft glow appears **over your selection
 You can also dictate an instruction: click the microphone next to the text box in the Paster window.
 
 In **Settings → Dictation** you can:
+
+- **Write while you speak** (on by default): every pause writes what you said; choose how long the pause is (0.7 s, 1 s, 1.6 s). Press **Enter** or the shortcut to finish; 12 seconds of silence finish too.
 - Choose the microphone and **test it live**.
 - Set the spoken language, or leave it on automatic.
 - Insert the text right away, without review.

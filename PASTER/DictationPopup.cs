@@ -25,6 +25,16 @@ class DictationPopup : Form
     bool noActivate = true, leaving;
     Recorder.Quality? lastProblem;
 
+    // live mode: every pause writes the phrase at the cursor while the recording goes on
+    bool live;
+    Task chain = Task.CompletedTask;   // phrases are written in order, one after the other
+    int written;
+    string? liveError;
+    readonly CancellationTokenSource liveCts = new();
+    // while recording, Enter finishes (registered as a hotkey so it works without focusing this window)
+    const int EnterHotkeyId = 0xD1, WM_HOTKEY = 0x312;
+    bool enterHooked;
+
     static int W => Ui.S(460);
     static int P => Ui.S(16);
 
@@ -81,6 +91,9 @@ class DictationPopup : Form
         {
             if (rec == null) return;
             if (rec.Stalled) { Finish(); return; } // device open but no audio at all: stop and explain
+            if (live && rec.SegmentHasVoice && rec.SilenceFor.TotalMilliseconds >= cfg.Dictation.PauseMs) CutPhrase();
+            else if (live && rec.SilenceFor.TotalMilliseconds >= DictationSettings.SilenceStopMs) { Finish(); return; }
+            if (DemoWav != null && rec.Elapsed.TotalSeconds >= PcmOf(DemoWav).Length / 32000.0 + 1.5) { Finish(); return; }
             wave.Push(rec.Level);
             var e = rec.Elapsed;
             timeLbl.Text = $"{(int)e.TotalMinutes}:{e.Seconds:00}";
@@ -108,6 +121,7 @@ class DictationPopup : Form
     {
         const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
         if (m.Msg == WM_MOUSEACTIVATE && noActivate) { m.Result = MA_NOACTIVATE; return; }
+        if (m.Msg == WM_HOTKEY && (int)m.WParam == EnterHotkeyId) { if (stage == Stage.Recording) Finish(); return; }
         base.WndProc(ref m);
     }
 
@@ -124,12 +138,22 @@ class DictationPopup : Form
     {
         base.OnShown(e);
         if (DemoError) Fail(Recorder.Explain(Recorder.Quality.Muted), Recorder.Quality.Muted);
-        else if (DemoWav != null) { SetStage(Stage.Recording); Finish(); }
         else StartRecording();
+    }
+
+    /// <summary>Enter finishes the dictation, but only while recording: afterwards it is the user's key again.</summary>
+    void HookEnter(bool on)
+    {
+        if (on == enterHooked || !IsHandleCreated) return;
+        enterHooked = on;
+        if (on) enterHooked = Native.RegisterHotKey(Handle, EnterHotkeyId, 0x4000 /* MOD_NOREPEAT */, 0x0D);
+        else Native.UnregisterHotKey(Handle, EnterHotkeyId);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        HookEnter(false);
+        liveCts.Cancel();   // closed (Esc, ✕): phrases still on their way are not written
         cts?.Cancel();
         tick.Dispose();
         rec?.Dispose(); rec = null;
@@ -175,12 +199,96 @@ class DictationPopup : Form
                 if (ex != null) Fail(ex.Message);
                 else if (stage == Stage.Recording) Finish(); // reached the maximum length
             };
-            rec.Start();
+            if (DemoWav != null) rec.StartFake(PcmOf(DemoWav)); else rec.Start();
+            live = cfg.Dictation.Live; written = 0; liveError = null; chain = Task.CompletedTask;
         }
         catch (Exception ex) { rec?.Dispose(); rec = null; SetStage(Stage.Recording); Fail(ex.Message); return; }
         mic.LevelSource = () => rec?.Level ?? 0;
         SetStage(Stage.Recording);
+        HookEnter(true);
         tick.Start();
+    }
+
+    // ----------------------------------------------------------------- live mode
+    static byte[] PcmOf(byte[] wav)
+    {
+        // the samples after the "data" chunk header (test recordings only)
+        for (int i = 12; i + 8 <= wav.Length; i++)
+            if (wav[i] == 'd' && wav[i + 1] == 'a' && wav[i + 2] == 't' && wav[i + 3] == 'a') return wav[(i + 8)..];
+        return wav;
+    }
+
+    /// <summary>A pause: the phrase said so far is transcribed and written while the recording goes on.</summary>
+    void CutPhrase()
+    {
+        if (rec == null) return;
+        var take = rec.CutSegment();
+        if (take.Quality == Recorder.Quality.Ok) chain = WritePhrase(chain, take);
+    }
+
+    async Task WritePhrase(Task before, Recorder.Take take)
+    {
+        try
+        {
+            var token = liveCts.Token;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(45 + take.Length.TotalSeconds / 2));
+            // transcribe right away, in parallel with the phrase before; write strictly in order
+            var said = Transcriber.TranscribeAsync(cfg, take.Wav, limit.Token);
+            try { await before; } catch { }
+            string t = await said;
+            if (t.Length == 0 || token.IsCancellationRequested) return;
+            if (cfg.Dictation.AutoImprove) t = await CleanUp(t, limit.Token);
+            if (token.IsCancellationRequested) return;
+            // phrases are joined with a space, unless the new one starts with punctuation or a new line
+            string piece = written > 0 && !char.IsPunctuation(t[0]) && !char.IsWhiteSpace(t[0]) ? " " + t : t;
+            if (DemoWav != null) Log.Info("dictation demo: would write: " + piece);
+            else await TextGrabber.PasteAsync(target, piece);
+            written++;
+            if (!IsDisposed) { text.AppendText(piece); status.ForeColor = Ui.Muted; }
+            Log.Info($"dictation: live phrase {written}, {take.Length.TotalSeconds:0.0} s, {t.Length} chars");
+        }
+        catch (OperationCanceledException) when (liveCts.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Log.Error("live dictation", ex);
+            liveError = ex is OperationCanceledException
+                ? L.T("Transcription is taking too long. Check your internet connection and try again.", "La transcripción está tardando demasiado. Revisa tu conexión a internet e inténtalo de nuevo.")
+                : ex.Message;
+            if (!IsDisposed && stage == Stage.Recording) { hint.ForeColor = Ui.Danger; hint.Text = "⚠ " + liveError; }
+        }
+    }
+
+    async Task<string> CleanUp(string t, CancellationToken token)
+    {
+        var sb = new System.Text.StringBuilder();
+        try { await Ai.StreamAsync(cfg, Ai.EditSystem, Ai.BuildUser(cfg.ImproveInstruction(), t), d => { lock (sb) sb.Append(d); }, token); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.Error("live clean-up", ex); return t; }
+        string r = Ai.Clean(sb.ToString());
+        return r.Length > 0 ? r : t;
+    }
+
+    /// <summary>End of a live dictation: write the last phrase, wait for the ones on their way, close.</summary>
+    async Task FinishLive(Recorder r)
+    {
+        try
+        {
+            var take = await r.StopAsync();
+            if (IsDisposed) return;
+            if (take.Quality == Recorder.Quality.Ok) chain = WritePhrase(chain, take);
+            await chain;
+            if (IsDisposed) return;
+            if (written == 0)
+            {
+                if (liveError != null) Fail(liveError);
+                else if (take.Quality is not (Recorder.Quality.Ok or Recorder.Quality.Short)) Fail(Recorder.Explain(take.Quality), take.Quality);
+                else Fail(L.T("No speech recognised.", "No se reconoció ninguna voz."));
+                return;
+            }
+            leaving = true;
+            Close();
+        }
+        catch (Exception ex) { Log.Error("live dictation", ex); if (!IsDisposed) Fail(ex.Message); }
     }
 
     /// <summary>What the dictation hotkey does while this window is open.</summary>
@@ -194,16 +302,17 @@ class DictationPopup : Form
     /// <summary>Stops recording and transcribes (also called when the dictation hotkey is pressed again).</summary>
     public async void Finish()
     {
-        if (stage != Stage.Recording || (rec == null && DemoWav == null)) return;
+        if (stage != Stage.Recording || rec == null) return;
         tick.Stop();
         var r = rec; rec = null;
         SetStage(Stage.Transcribing);            // instant feedback; the device is released in the background
+        if (live) { await FinishLive(r); return; }
         cts = new CancellationTokenSource();
         var token = cts.Token;
         bool timedOut = false;
         try
         {
-            var take = r != null ? await r.StopAsync() : new Recorder.Take(DemoWav!, Recorder.Quality.Ok, TimeSpan.FromSeconds(DemoWav!.Length / 32000.0));
+            var take = await r.StopAsync();
             if (IsDisposed || token.IsCancellationRequested) return;
             if (take.Quality != Recorder.Quality.Ok) { Fail(Recorder.Explain(take.Quality), take.Quality); return; }
             // never leave the user waiting forever: about a minute, a bit more for long recordings
@@ -310,6 +419,8 @@ class DictationPopup : Form
     void SetStage(Stage s)
     {
         stage = s;
+        if (s != Stage.Recording) HookEnter(false);
+        hint.ForeColor = Ui.Faint;
         bool recording = s == Stage.Recording, transcribing = s == Stage.Transcribing, error = s == Stage.Error,
              review = s is Stage.Review or Stage.Improving or Stage.Error;
         mic.State = recording ? MicVisual.States.Recording : transcribing || s == Stage.Improving ? MicVisual.States.Busy : MicVisual.States.Idle;
@@ -322,7 +433,8 @@ class DictationPopup : Form
             _ => L.T("Your dictation", "Tu dictado"),
         };
         string hk = HotkeyText.Display(cfg.Dictation.Hotkey);
-        hint.Text = recording ? (string.IsNullOrEmpty(cfg.Dictation.Hotkey) ? L.T("Click the microphone when you finish", "Haz clic en el micrófono al terminar")
+        hint.Text = recording && live ? L.T("Writes by itself at every pause · Enter finishes", "Se escribe solo en cada pausa · Enter termina")
+                  : recording ? (string.IsNullOrEmpty(cfg.Dictation.Hotkey) ? L.T("Click the microphone when you finish", "Haz clic en el micrófono al terminar")
                                                                              : L.F("Press {0} again or click the microphone to finish", "Pulsa {0} otra vez o haz clic en el micrófono para terminar", hk))
                   : transcribing ? L.T("Turning your voice into text with GPT", "Convirtiendo tu voz en texto con GPT") : "";
         timeLbl.Visible = wave.Visible = btnDone.Visible = recording;

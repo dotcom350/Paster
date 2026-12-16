@@ -44,6 +44,8 @@
 | ⚡ **14 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, **mejorar un prompt para IA**, corregir código. |
 | 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
 | ✨ **Destello mágico** | Tu selección brilla desde que lanzas un comando, mientras la IA escribe; luego el brillo pasa a todo el texto nuevo y se desvanece suave, para que veas exactamente qué cambió. |
+| ⌨️ **Palabra por palabra** | Opcional: el resultado se escribe en tu app palabra por palabra, como en un chat de IA, empezando mientras la IA aún escribe (General → Comportamiento). |
+| 🎙️ **Escribir mientras hablas** | El dictado escribe cada frase donde está el cursor cuando haces una pausa; Enter, el atajo o un silencio largo terminan. |
 | 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
 | 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
 | 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |
@@ -132,6 +134,8 @@ Para que siempre veas qué cambió Paster, aparece un resplandor suave **sobre t
 También puedes dictar una instrucción: haz clic en el micrófono junto al cuadro de texto de la ventana de Paster.
 
 En **Configuración → Dictado** puedes:
+
+- **Escribir mientras hablas** (activado por defecto): cada pausa escribe lo que dijiste; elige cuánto dura la pausa (0,7 s, 1 s, 1,6 s). Pulsa **Enter** o el atajo para terminar; 12 segundos de silencio también terminan.
 - Elegir el micrófono y **probarlo en vivo**.
 - Fijar el idioma en que hablas, o dejarlo en automático.
 - Insertar el texto directamente, sin revisión.

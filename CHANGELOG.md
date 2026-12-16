@@ -3,6 +3,15 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.15] - 2026-12-15
+
+### New
+- **Write while you speak**: dictation writes each phrase at the cursor as soon as you pause, without pressing Done.
+  **Enter** or the shortcut finishes, and 12 seconds of silence finish by themselves. The pause length can be
+  chosen (Settings → Dictation). On by default.
+- **Word by word** (Settings → General → Behavior): the result appears word by word, like in an AI chat, in your
+  app (starting while the AI is still writing) and in the Paster window. Off by default.
+
 ## [1.4.14] - 2026-12-15
 
 ### Fixed

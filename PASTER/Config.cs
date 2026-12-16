@@ -43,6 +43,13 @@ public class DictationSettings
     public string Language { get; set; } = "";
     /// <summary>-1 = Windows default microphone.</summary>
     public int Device { get; set; } = -1;
+    /// <summary>Write while you speak: every pause inserts what was said; Enter or the shortcut finishes.</summary>
+    public bool Live { get; set; } = true;
+    /// <summary>How long a pause (ms) writes the phrase in live mode.</summary>
+    public int PauseMs { get; set; } = 1000;
+    public static readonly int[] Pauses = { 700, 1000, 1600 };
+    /// <summary>Live mode stops by itself after this long without hearing anything.</summary>
+    public const int SilenceStopMs = 12000;
     /// <summary>Paste the transcript right away instead of showing it for review.</summary>
     public bool AutoInsert { get; set; } = false;
     /// <summary>Run the "improve" instruction automatically after transcribing.</summary>
@@ -62,6 +69,8 @@ public class AppConfig
     public string ReasoningEffort { get; set; } = "low";
     public string MainHotkey { get; set; } = "Ctrl+Alt+Space";
     public bool ShowWidget { get; set; } = true;
+    /// <summary>The result appears word by word, like a chatbot: in the other app and in the Paster window.</summary>
+    public bool TypeWordByWord { get; set; } = false;
     /// <summary>What a click / a double click on the floating button does: "menu", "fix" (silently) or "none".</summary>
     public string WidgetClick { get; set; } = "menu";
     public string WidgetDoubleClick { get; set; } = "fix";

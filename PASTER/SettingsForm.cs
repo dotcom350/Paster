@@ -564,6 +564,10 @@ class SettingsForm : Form
         var tSpark = beh.Add(new Toggle(L.T("Magic sparkle when replacing", "Destello mágico al reemplazar"),
             L.T("The text glows while the AI works on it, then the glow covers the new text.", "El texto brilla mientras la IA trabaja y luego el brillo cubre el texto nuevo."), cfg.SparkleOnReplace), Ui.S(52), 0);
         tSpark.CheckedChanged += () => { cfg.SparkleOnReplace = Sparkle.Enabled = tSpark.Checked; if (tSpark.Checked) PreviewSparkle(tSpark); };
+        var tWords = beh.Add(new Toggle(L.T("Write word by word", "Escribir palabra por palabra"),
+            L.T("The result appears word by word, like in an AI chat: in your app and in the Paster window.",
+                "El resultado aparece palabra por palabra, como en un chat de IA: en tu app y en la ventana de Paster."), cfg.TypeWordByWord), Ui.S(52), 0);
+        tWords.CheckedChanged += () => cfg.TypeWordByWord = tWords.Checked;
         AddCard(beh);
     }
 
@@ -797,6 +801,15 @@ class SettingsForm : Form
 
         var after = new Card(CW);
         after.Heading(L.T("After dictating", "Después de dictar"));
+        var tLive = after.Add(new Toggle(L.T("Write while you speak", "Escribir mientras hablas"),
+            L.T("Every pause writes what you said at the cursor. Enter or the shortcut finishes; a long silence too.",
+                "Cada pausa escribe lo que dijiste donde está el cursor. Enter o el atajo terminan; un silencio largo también."), d.Live), Ui.S(52), Ui.S(4));
+        after.Caption(L.T("Pause that writes the phrase", "Pausa que escribe la frase"));
+        var segPause = after.Add(new Segmented(new[] { L.T("Short (0.7 s)", "Corta (0,7 s)"), L.T("Normal (1 s)", "Normal (1 s)"), L.T("Long (1.6 s)", "Larga (1,6 s)") },
+            Math.Max(0, Array.IndexOf(DictationSettings.Pauses, d.PauseMs))), Ui.S(36), Ui.S(12), 0, Ui.S(420));
+        segPause.Changed += () => d.PauseMs = DictationSettings.Pauses[segPause.Selected];
+        segPause.Enabled = d.Live;
+        tLive.CheckedChanged += () => { d.Live = tLive.Checked; segPause.Enabled = tLive.Checked; };
         var tIns = after.Add(new Toggle(L.T("Insert right away", "Insertar directamente"), L.T("Paste the text without showing it first.", "Pegar el texto sin mostrarlo antes."), d.AutoInsert), Ui.S(52), Ui.S(6));
         var tImp = after.Add(new Toggle(L.T("Always improve with AI", "Mejorar siempre con IA"), L.T("Polish every dictation with the instruction below (uses your AI provider).", "Pulir cada dictado con la instrucción de abajo (usa tu proveedor de IA)."), d.AutoImprove), Ui.S(52), Ui.S(14));
         tIns.CheckedChanged += () => d.AutoInsert = tIns.Checked;

@@ -51,6 +51,75 @@ static class TextGrabber
         Restore(backup);
     }
 
+    /// <summary>Pause between words when typing word by word (a little less when a lot is waiting).</summary>
+    public const int WordMs = 38;
+
+    /// <summary>
+    /// Writes AI text into <paramref name="target"/> word by word, like a chatbot, as it arrives: the first word
+    /// replaces the selection. <paramref name="source"/> gives the text so far and whether it is complete.
+    /// Returns false if the user switched to another window (the rest is then not typed, never somewhere else).
+    /// </summary>
+    public static async Task<bool> TypeAsync(IntPtr target, Func<(string Text, bool Done)> source,
+        (Sparkle.Effect Fx, TextLocator.Selection Before)? glow = null)
+    {
+        if (target != IntPtr.Zero && Native.IsWindow(target)) Native.SetForegroundWindow(target);
+        await Task.Delay(120);
+        await Native.WaitModifiersReleasedAsync(800);
+        var before = glow?.Before ?? (Sparkle.Enabled ? await TextLocator.SelectionAsync(250) : null);
+        var fx = glow?.Fx;
+        string typed = "";
+        bool ok = true;
+        while (true)
+        {
+            var (raw, done) = source();
+            string view = done ? Ai.Clean(raw) : StreamView(raw);
+            if (!view.StartsWith(typed, StringComparison.Ordinal)) break;   // the start changed (a wrapper was removed): stop
+            int cut = NextCut(view, typed.Length, done);
+            if (cut > typed.Length)
+            {
+                if (target != IntPtr.Zero && Native.GetForegroundWindow() != target) { ok = false; break; }
+                Native.TypeText(view[typed.Length..cut]);
+                typed = view[..cut];
+                await Task.Delay(WordMs);
+            }
+            else if (done) break;
+            else await Task.Delay(15);
+        }
+        if (Sparkle.Enabled) _ = Sparkle.FinishAsync(fx, target, before);
+        else fx?.End();
+        return ok;
+    }
+
+    /// <summary>The streamed text without a wrapper the model may open it with (&lt;text&gt;, ```lang).</summary>
+    static string StreamView(string raw)
+    {
+        var t = raw.TrimStart();
+        if (t.StartsWith("<text>")) return t[6..].TrimStart();
+        if (t.StartsWith("```")) { int nl = t.IndexOf('\n'); return nl < 0 ? "" : t[(nl + 1)..]; }
+        if ("<text>".StartsWith(t) || "```".StartsWith(t)) return "";   // could still become a wrapper
+        return t;
+    }
+
+    /// <summary>
+    /// Where the next piece to type ends: after the next word and the spaces that follow it, once the word
+    /// after has started (so a half word is never typed). Several words at once when a lot is waiting.
+    /// </summary>
+    internal static int NextCut(string view, int from, bool done)
+    {
+        int words = 1 + (view.Length - from) / 90;
+        int i = from;
+        for (int w = 0; w < words; w++)
+        {
+            int j = i;
+            while (j < view.Length && char.IsWhiteSpace(view[j])) j++;
+            while (j < view.Length && !char.IsWhiteSpace(view[j])) j++;
+            while (j < view.Length && char.IsWhiteSpace(view[j])) j++;
+            if (j >= view.Length) return done ? view.Length : i;   // the word may still be growing
+            i = j;
+        }
+        return i;
+    }
+
     public static void Copy(string text) => Retry(() => { Clipboard.SetText(text); return true; });
 
     static DataObject? Backup()
