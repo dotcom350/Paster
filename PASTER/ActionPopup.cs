@@ -33,6 +33,15 @@ class ActionPopup : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool KeepOpen { get; set; }
 
+    /// <summary>Where the selected text is in the other app (read before this window opened), for the sparkle.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public TextLocator.Selection? TargetSelection { get; set; }
+
+    // the sparkle shining over the selected text while the AI writes; handed to the paste when replacing at once
+    (Sparkle.Effect Fx, TextLocator.Selection Before)? glow;
+
+    void EndGlow() { glow?.Fx.End(); glow = null; }
+
     static int W => Ui.S(540);
     static int P => Ui.S(14);
     bool HasSource => !string.IsNullOrWhiteSpace(source);
@@ -45,6 +54,7 @@ class ActionPopup : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = Ui.Bg; ForeColor = Ui.Text; Font = Ui.F(10f);
         DoubleBuffered = true;
+        FormClosed += (_, _) => EndGlow();
 
         input = new InputBox(HasSource ? L.T("Type an instruction or search actions…", "Escribe una instrucción o busca una acción…") : L.T("What should I write? e.g. an email asking for a day off", "¿Qué quieres escribir? Ej.: un correo para pedir un día libre"), Ui.GSearch);
         input.Box.TextChanged += (_, _) => { if (!resultMode) { Fill(); LayoutMode(); } };
@@ -336,6 +346,14 @@ class ActionPopup : Form
         anim.Start();
         LayoutMode();
 
+        // the selected text glows from now until the new text exists (this window stays above the glow)
+        EndGlow();
+        if (HasSource && !typedSource && TargetSelection is { } ts && Sparkle.Begin(ts.Lines, working: true) is { } fx)
+        {
+            glow = (fx, ts);
+            Native.RaiseTopmost(Handle);
+        }
+
         string system = HasSource ? Ai.EditSystem : Ai.GenerateSystem;
         var sb = new System.Text.StringBuilder();
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -372,6 +390,7 @@ class ActionPopup : Form
             if (cts?.Token == token)
             {
                 running = false;
+                if (!leaving) EndGlow();   // the text is written (or failed): the glow fades out, unless it moves onto the pasted text
                 if (!IsDisposed) { anim.Stop(); resultCard.Invalidate(); Invalidate(); }
             }
         }
@@ -383,7 +402,8 @@ class ActionPopup : Form
         if (running || string.IsNullOrEmpty(text) || text.StartsWith("⚠")) return;
         leaving = true;
         Hide();
-        await TextGrabber.PasteAsync(target, text);
+        var g = glow; glow = null;
+        await TextGrabber.PasteAsync(target, text, g);
         Close();
     }
 

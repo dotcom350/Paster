@@ -22,18 +22,29 @@ static class TextGrabber
         return text;
     }
 
-    public static async Task PasteAsync(IntPtr target, string text)
+    /// <summary>
+    /// Pastes over the selection of <paramref name="target"/>. <paramref name="glow"/>: a sparkle already shining
+    /// over that selection (started when the AI began writing) together with where the selection was.
+    /// </summary>
+    public static async Task PasteAsync(IntPtr target, string text, (Sparkle.Effect Fx, TextLocator.Selection Before)? glow = null)
     {
         var backup = Backup();
         Retry(() => { Clipboard.SetText(text); return true; });
         if (target != IntPtr.Zero && Native.IsWindow(target)) Native.SetForegroundWindow(target);
         await Task.Delay(150);
         await Native.WaitModifiersReleasedAsync(800);
-        // where the selection is, so the sparkle can show what was replaced (never waits more than 250 ms)
-        var before = Sparkle.Enabled ? await TextLocator.SelectionAsync(250) : null;
-        // the glow appears softly over the old text first, and the change happens under it
-        var fx = Sparkle.Enabled ? Sparkle.Begin(before?.Lines) : null;
-        if (fx != null) await Task.Delay(Sparkle.FadeInMs);
+        TextLocator.Selection? before;
+        Sparkle.Effect? fx;
+        if (glow is { } gl && !gl.Fx.IsDisposed && Sparkle.Enabled) { before = gl.Before; fx = gl.Fx; }
+        else
+        {
+            glow?.Fx.End();
+            // where the selection is, so the sparkle can show what was replaced (never waits more than 250 ms)
+            before = Sparkle.Enabled ? await TextLocator.SelectionAsync(250) : null;
+            // the glow appears softly over the old text first, and the change happens under it
+            fx = Sparkle.Enabled ? Sparkle.Begin(before?.Lines) : null;
+            if (fx != null) await Task.Delay(Sparkle.FadeInMs);
+        }
         Native.SendCtrl('V');
         if (Sparkle.Enabled) _ = Sparkle.FinishAsync(fx, target, before);
         await Task.Delay(500);

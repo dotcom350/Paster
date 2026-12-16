@@ -13,7 +13,9 @@ class Widget : Form
     readonly AppConfig cfg;
     Point down, startLoc;
     bool dragging, pressed, hover;
-    public event Action? Clicked, SettingsRequested, HideRequested, DictateRequested;
+    public event Action? Clicked, DoubleClicked, OpenRequested, SettingsRequested, HideRequested, DictateRequested;
+    // a click waits this long for a second one, but only when a double click does something
+    readonly System.Windows.Forms.Timer clickWait = new() { Interval = Math.Clamp(SystemInformation.DoubleClickTime, 200, 600) };
 
     public Widget(AppConfig cfg)
     {
@@ -29,7 +31,8 @@ class Widget : Form
         Cursor = Cursors.Hand;
 
         var menu = Ui.Menu();
-        menu.Items.Add(L.T("Open Paster", "Abrir Paster"), null, (_, _) => Clicked?.Invoke());
+        menu.Items.Add(L.T("Open Paster", "Abrir Paster"), null, (_, _) => OpenRequested?.Invoke());
+        clickWait.Tick += (_, _) => { clickWait.Stop(); Clicked?.Invoke(); };
         if (cfg.Dictation.Enabled) menu.Items.Add(L.T("Dictate", "Dictar"), null, (_, _) => DictateRequested?.Invoke());
         menu.Items.Add(L.T("Settings…", "Configuración…"), null, (_, _) => SettingsRequested?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
@@ -77,7 +80,15 @@ class Widget : Form
         if (!pressed) return;
         pressed = false; Render();
         if (dragging) { cfg.WidgetX = Left; cfg.WidgetY = Top; cfg.Save(); }
-        else Clicked?.Invoke();
+        else if (cfg.WidgetDoubleClick == "none") Clicked?.Invoke();
+        else if (clickWait.Enabled) { clickWait.Stop(); DoubleClicked?.Invoke(); }
+        else clickWait.Start();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) clickWait.Dispose();
+        base.Dispose(disposing);
     }
 
     void Render()

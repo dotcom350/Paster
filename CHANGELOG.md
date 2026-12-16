@@ -3,6 +3,15 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.11] - 2026-12-15
+
+### Changed
+- **Floating button**: one click opens the menu and a double click fixes the selected text instantly, without
+  any window. Both can be changed in **General → Behavior** (open the menu, fix instantly or nothing).
+- **Magic sparkle**: the selected text now glows from the moment you run a command and keeps glowing while
+  the AI writes; then the glow moves onto the whole new text (read line by line from the app) and fades out.
+  It also shines while the Paster window is writing a result for your selection.
+
 ## [1.4.10] - 2026-12-15
 
 ### Changed

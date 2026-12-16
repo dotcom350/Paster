@@ -139,7 +139,9 @@ class TrayApp : ApplicationContext
         if (cfg.ShowWidget)
         {
             widget = new Widget(cfg);
-            widget.Clicked += () => Trigger(null);
+            widget.Clicked += () => WidgetAction(cfg.WidgetClick);
+            widget.DoubleClicked += () => WidgetAction(cfg.WidgetDoubleClick);
+            widget.OpenRequested += () => Trigger(null, silentFix: false);
             widget.DictateRequested += ToggleDictation;
             widget.SettingsRequested += OpenSettings;
             widget.HideRequested += () => { cfg.ShowWidget = false; cfg.Save(); Apply(); };
@@ -165,7 +167,9 @@ class TrayApp : ApplicationContext
         Log.Info($"hotkeys: main={cfg.MainHotkey} failed={failed.Count}");
     }
 
-    async void Trigger(PromptItem? direct)
+    /// <param name="direct">An action to run on the selection, or null for the main menu.</param>
+    /// <param name="silentFix">Main menu only: fix the selection silently instead (null: as the main-shortcut setting says).</param>
+    async void Trigger(PromptItem? direct, bool? silentFix = null)
     {
         if (busy) return;
         if (dictation != null)
@@ -184,15 +188,17 @@ class TrayApp : ApplicationContext
                 Balloon(2000, "Paster", L.F("Select some text first for “{0}”.", "Selecciona primero el texto para «{0}».", direct.Name), ToolTipIcon.None);
                 return;
             }
+            // where the selected text is on screen, so it can glow while the AI works on it
+            var where = Sparkle.Enabled && !string.IsNullOrWhiteSpace(text) ? await TextLocator.SelectionAsync(250) : null;
             // silent modes: fix / run the action and replace the text without opening any window
             var silent = direct != null && cfg.AutoReplace ? direct
-                       : direct == null && cfg.MainSilentFix && !string.IsNullOrWhiteSpace(text) ? FixAction() : null;
+                       : direct == null && (silentFix ?? cfg.MainSilentFix) && !string.IsNullOrWhiteSpace(text) ? FixAction() : null;
             if (silent != null)
             {
-                await RunSilent(target, text, silent);
+                await RunSilent(target, text, silent, where);
                 return;
             }
-            popup = new ActionPopup(cfg, target, text) { AutoAcceptRequested = direct != null };
+            popup = new ActionPopup(cfg, target, text) { AutoAcceptRequested = direct != null, TargetSelection = where };
             popup.SettingsRequested += OpenSettings;
             popup.FormClosed += (s, _) => { if (popup == s) popup = null; MaybeInstallUpdate(); };
             popup.Show();
@@ -200,6 +206,13 @@ class TrayApp : ApplicationContext
         }
         catch (Exception ex) { Log.Error("trigger", ex); Balloon(3000, "Paster", ex.Message, ToolTipIcon.Error); }
         finally { busy = false; MaybeInstallUpdate(); }
+    }
+
+    /// <summary>Floating button: "menu" opens the menu, "fix" fixes the selection silently (menu if nothing is selected).</summary>
+    void WidgetAction(string what)
+    {
+        if (what == "menu") Trigger(null, silentFix: false);
+        else if (what == "fix") Trigger(null, silentFix: true);
     }
 
     PromptItem FixAction() =>
@@ -211,11 +224,14 @@ class TrayApp : ApplicationContext
         };
 
     /// <summary>Runs an action on the captured text and pastes the result over it, with no window. Only errors are shown.</summary>
-    async Task RunSilent(IntPtr target, string text, PromptItem action)
+    async Task RunSilent(IntPtr target, string text, PromptItem action, TextLocator.Selection? where)
     {
         string oldTip = tray.Text;
         string tip = "Paster: " + action.Name + "…";
         tray.Text = tip.Length > 63 ? tip[..63] : tip;
+        // the selected text glows from the start until the new text replaces it (then the glow covers the new text)
+        var glow = await Sparkle.WorkingAsync(where);
+        bool pasted = false;
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -223,12 +239,17 @@ class TrayApp : ApplicationContext
             await Ai.StreamAsync(cfg, Ai.EditSystem, Ai.BuildUser(action.Instruction, text), d => { lock (sb) sb.Append(d); }, cts.Token);
             string result = Ai.Clean(sb.ToString());
             if (string.IsNullOrWhiteSpace(result)) throw new Exception(L.T("The AI returned an empty response.", "La IA devolvió una respuesta vacía."));
-            await TextGrabber.PasteAsync(target, result);
+            pasted = true;
+            await TextGrabber.PasteAsync(target, result, glow);
             Log.Info($"silent action done ({action.BuiltIn})");
         }
         catch (OperationCanceledException) { Balloon(3000, "Paster", L.T("The AI took too long. Try again.", "La IA tardó demasiado. Inténtalo de nuevo."), ToolTipIcon.Warning); }
         catch (Exception ex) { Log.Error("silent action", ex); Balloon(3000, "Paster", ex.Message, ToolTipIcon.Error); }
-        finally { tray.Text = oldTip; }
+        finally
+        {
+            tray.Text = oldTip;
+            if (!pasted) glow?.Fx.End();   // failed: the glow just fades out
+        }
     }
 
     /// <summary>Dictation hotkey: first press starts recording, second press transcribes.</summary>

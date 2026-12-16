@@ -515,13 +515,23 @@ class SettingsForm : Form
         var beh = new Card(CW);
         beh.Heading(L.T("Behavior", "Comportamiento"));
         var tWidget = beh.Add(new Toggle(L.T("Floating widget", "Widget flotante"), L.T("Always-visible button; drag it anywhere.", "Botón siempre visible; arrástralo donde quieras."), cfg.ShowWidget), Ui.S(52), Ui.S(6));
+        string[] widgetActions = { L.T("Open the menu", "Abrir el menú"), L.T("Fix instantly", "Corregir al instante"), L.T("Nothing", "Nada") };
+        beh.Caption(L.T("One click on the floating button", "Un clic en el botón flotante"));
+        var segClick = beh.Add(new Segmented(widgetActions, Math.Max(0, Array.IndexOf(AppConfig.WidgetActions, cfg.WidgetClick))), Ui.S(36), Ui.S(10), 0, Ui.S(460));
+        segClick.Changed += () => cfg.WidgetClick = AppConfig.WidgetActions[segClick.Selected];
+        beh.Caption(L.T("Double click on the floating button", "Doble clic en el botón flotante"));
+        var segDouble = beh.Add(new Segmented(widgetActions, Math.Max(0, Array.IndexOf(AppConfig.WidgetActions, cfg.WidgetDoubleClick))), Ui.S(36), Ui.S(4), 0, Ui.S(460));
+        segDouble.Changed += () => cfg.WidgetDoubleClick = AppConfig.WidgetActions[segDouble.Selected];
+        beh.Add(Ui.Lbl(L.T("“Fix instantly” corrects and replaces the selected text without opening anything. Nothing selected: the menu opens.",
+                           "«Corregir al instante» corrige y reemplaza el texto seleccionado sin abrir nada. Sin selección: se abre el menú."),
+            Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(36), Ui.S(10));
         var tStart = beh.Add(new Toggle(L.T("Start with Windows", "Iniciar con Windows"), L.T("Paster opens when you sign in to Windows.", "Paster se abre al iniciar sesión en Windows."), Startup.IsEnabled), Ui.S(52), Ui.S(6));
         var tAuto = beh.Add(new Toggle(L.T("Instant replace", "Reemplazo instantáneo"), L.T("Per-action shortcuts replace the text without a preview.", "Los atajos de cada acción reemplazan el texto sin vista previa."), cfg.AutoReplace), Ui.S(52), Ui.S(6));
         tWidget.CheckedChanged += () => cfg.ShowWidget = tWidget.Checked;
         tStart.CheckedChanged += () => Startup.Set(tStart.Checked);
         tAuto.CheckedChanged += () => cfg.AutoReplace = tAuto.Checked;
         var tSpark = beh.Add(new Toggle(L.T("Magic sparkle when replacing", "Destello mágico al reemplazar"),
-            L.T("A short glow shows which text Paster just changed.", "Un breve resplandor muestra qué texto acaba de cambiar Paster."), cfg.SparkleOnReplace), Ui.S(52), 0);
+            L.T("The text glows while the AI works on it, then the glow covers the new text.", "El texto brilla mientras la IA trabaja y luego el brillo cubre el texto nuevo."), cfg.SparkleOnReplace), Ui.S(52), 0);
         tSpark.CheckedChanged += () => { cfg.SparkleOnReplace = Sparkle.Enabled = tSpark.Checked; if (tSpark.Checked) PreviewSparkle(tSpark); };
         AddCard(beh);
     }

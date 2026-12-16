@@ -43,7 +43,7 @@
 | ✍️ **Funciona en cualquier programa** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, el navegador… El resultado sustituye tu selección. |
 | ⚡ **14 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, **mejorar un prompt para IA**, corregir código. |
 | 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
-| ✨ **Destello mágico** | Un resplandor aparece suave sobre tu selección, el texto cambia debajo, pasa al texto nuevo y se desvanece suave, para que veas exactamente qué cambió. |
+| ✨ **Destello mágico** | Tu selección brilla desde que lanzas un comando, mientras la IA escribe; luego el brillo pasa a todo el texto nuevo y se desvanece suave, para que veas exactamente qué cambió. |
 | 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
 | 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
 | 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |
@@ -68,7 +68,7 @@
 ## Cómo se usa
 
 1. **Selecciona texto** en cualquier programa.
-2. Pulsa **`Ctrl+Alt+Espacio`** o haz clic en el botón flotante de Paster.
+2. Pulsa **`Ctrl+Alt+Espacio`** o haz clic en el botón flotante de Paster: un clic abre el menú y doble clic corrige el texto al instante (los dos se cambian en **General**).
 3. Elige una acción, o escribe tu propia instrucción ("que suene como un pirata").
 4. Paster muestra el resultado. Pulsa **Enter** para sustituir tu selección, o cópialo.
 
@@ -115,7 +115,7 @@ Escribe lo que quieres pedirle a una IA tal como te salga ("haz que funcione el 
 
 ### Destello mágico
 
-Para que siempre veas qué cambió Paster, aparece un resplandor suave **sobre tu selección justo antes del cambio**, el texto se reemplaza debajo, y el brillo pasa al texto nuevo con una luz que lo recorre y unas chispas antes de desvanecerse suave (unos 2 segundos en total). Nunca roba el foco ni bloquea los clics, así que puedes seguir escribiendo. Se desactiva en **Configuración → General → Comportamiento → Destello mágico al reemplazar** (y entonces el pegado se ahorra también la breve espera de 0,3 s).
+Para que siempre veas qué cambió Paster, aparece un resplandor suave **sobre tu selección en cuanto lanzas un comando** y se queda, respirando suave, mientras la IA escribe. Cuando llega el texto nuevo se reemplaza debajo, y el brillo pasa a **todo el texto nuevo** (se lo pregunta a la propia app, línea por línea) con una luz que lo recorre y unas chispas, y se desvanece suave. Nunca roba el foco ni bloquea clics.
 
 <p align="center"><img src="docs/images/sparkle.png" width="460" alt="El destello mágico, paso a paso: aparece sobre el texto viejo, cambio, barrido sobre el texto nuevo, desaparece"></p>
 ## Dictado por voz
@@ -170,7 +170,7 @@ Se eligen en **Configuración → IA**:
 | **IA** | Proveedor, modelo (una lista para elegir; "Otro modelo…" deja escribir cualquier nombre), clave API, nivel de razonamiento |
 | **Acciones** | Editar, ordenar o crear acciones y sus atajos |
 | **Dictado** | Atajo, motor, micrófono, idioma, qué hacer después de dictar |
-| **General** | Atajo principal, corrección silenciosa, idioma, tema (claro/oscuro/sistema), botón flotante, inicio con Windows, reemplazo instantáneo |
+| **General** | Atajo principal, corrección silenciosa, idioma, tema (claro/oscuro/sistema), botón flotante (qué hacen un clic y doble clic), inicio con Windows, reemplazo instantáneo, destello mágico |
 | **Acerca de** | Actualizaciones, la historia de Paster, guía paso a paso, privacidad, enlace a este repositorio |
 
 ## Actualizaciones

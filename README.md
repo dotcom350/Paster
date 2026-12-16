@@ -43,7 +43,7 @@
 | ✍️ **Works in every app** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, the browser… The result replaces your selection. |
 | ⚡ **14 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, **improve a prompt for AI**, fix code. |
 | 🧩 **Your own actions** | Write your own instruction and give it its own shortcut. |
-| ✨ **Magic sparkle** | A glow fades in over your selection, the text changes underneath it, then it moves onto the new text and fades out softly, so you see exactly what changed. |
+| ✨ **Magic sparkle** | Your selection glows from the moment you run a command, while the AI writes; then the glow moves onto the whole new text and fades out softly, so you see exactly what changed. |
 | 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
 | 🎙️ **Voice dictation with GPT** | Speak and the text appears at the cursor. Optionally the AI cleans it up first. |
 | 🤖 **The AI you already have** | Your ChatGPT Plus/Pro plan (no API key), OpenAI, Claude, OpenRouter, local Ollama or any OpenAI-compatible API. |
@@ -66,7 +66,7 @@
 ## How to use it
 
 1. **Select text** in any program.
-2. Press **`Ctrl+Alt+Space`** (or click the floating Paster button).
+2. Press **`Ctrl+Alt+Space`** (or click the floating Paster button: one click opens the menu, a double click fixes the text instantly; both can be changed in **General**).
 3. Pick an action, or type your own instruction ("make it sound like a pirate").
 4. Paster shows the result. Press **Enter** to replace your selection, or copy it.
 
@@ -113,7 +113,7 @@ Write what you want from an AI the way it comes to mind ("make the login button 
 
 ### Magic sparkle
 
-So you always see what Paster changed, a soft glow appears **over your selection just before the change**, the text is replaced underneath it, and the glow moves onto the new text with a light sweep and a few sparkles before fading out gently (about 2 seconds in all). It never takes focus or blocks clicks, so you can keep typing. Turn it off in **Settings → General → Behavior → Magic sparkle when replacing** (then the paste also skips the short 0.3 s wait).
+So you always see what Paster changed, a soft glow appears **over your selection as soon as you run a command** and stays, breathing gently, while the AI writes. When the new text arrives it is replaced underneath, and the glow moves onto **all of the new text** (asked to the app itself, line by line) with a light sweep and a few sparkles, then fades out softly. It never takes focus or blocks clicks.
 
 <p align="center"><img src="docs/images/sparkle.png" width="460" alt="The magic sparkle, frame by frame: fade in over the old text, change, sweep over the new text, fade out"></p>
 ## Voice dictation
@@ -162,7 +162,7 @@ Right-click the Paster icon in the system tray → **Settings**. Opening Paster 
 | **AI** | Provider, model (a list to pick from; "Other model…" lets you type any name), API key, reasoning level |
 | **Actions** | Edit, reorder or create actions and their shortcuts |
 | **Dictation** | Shortcut, engine, microphone, language, behavior after dictating |
-| **General** | Main shortcut, silent fix, language, theme (light/dark/system), floating button, start with Windows, instant replace |
+| **General** | Main shortcut, silent fix, language, theme (light/dark/system), floating button (what one click and a double click do), start with Windows, instant replace, magic sparkle |
 | **About** | Updates, the story of Paster, step-by-step guide, privacy, link to this repository |
 
 ## Updates

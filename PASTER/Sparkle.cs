@@ -75,6 +75,29 @@ static class TextLocator
         return new Rectangle(last.Right, last.Y, 1, last.Height);
     }
 
+    /// <summary>
+    /// The exact lines of the text just pasted: the document range from where the old selection started
+    /// to the caret, asked to the app itself. Null when the app can't tell (then <see cref="Replaced"/> estimates).
+    /// </summary>
+    public static Task<List<Rectangle>?> NewTextAsync(Selection? before, int timeoutMs) =>
+        before is { Lines.Count: > 0 } ? WithTimeout(() => GetNewText(before), timeoutMs) : Task.FromResult<List<Rectangle>?>(null);
+
+    static List<Rectangle>? GetNewText(Selection before)
+    {
+        var tp = FocusedText(out _);
+        var sel = tp?.GetSelection();
+        if (tp == null || sel == null || sel.Length == 0) return null;
+        var first = before.Lines[0];
+        var range = tp.RangeFromPoint(new System.Windows.Point(first.Left + 1, first.Top + first.Height / 2.0));
+        range.MoveEndpointByRange(UIA.Text.TextPatternRangeEndpoint.End, sel[0], UIA.Text.TextPatternRangeEndpoint.Start);
+        var lines = new List<Rectangle>();
+        foreach (var r in range.GetBoundingRectangles())
+            if (r.Width > 0 && r.Height > 0 && !double.IsInfinity(r.Width)) lines.Add(ToRect(r));
+        // sanity: it must start where the old text started, and not be absurdly long
+        if (lines.Count == 0 || lines.Count > 200 || Math.Abs(lines[0].Top - first.Top) > first.Height) return null;
+        return lines;
+    }
+
     /// <summary>The area of the new text: from where the old selection started to where the caret is now.</summary>
     public static List<Rectangle> Replaced(Selection? before, Rectangle? caret)
     {
@@ -131,19 +154,35 @@ static class Sparkle
 
     /// <summary>How long the glow takes to appear; the paste waits this long so the change happens under it.</summary>
     public const int FadeInMs = 320;
-    const int HoldMs = 260, FadeOutMs = 900, SwapMs = 300, SweepMs = 700, SafetyMs = 4000;
+    const int HoldMs = 260, FadeOutMs = 900, SwapMs = 300, SweepMs = 700, SafetyMs = 4000, WorkSweepMs = 1500, WorkSafetyMs = 75000;
 
     static readonly Color Violet = Color.FromArgb(167, 139, 250), Cyan = Color.FromArgb(103, 232, 249), Gold = Color.FromArgb(255, 236, 179);
 
-    /// <summary>Starts the glow (fading in) over the text that is about to be replaced. Null if there is nothing to show.</summary>
-    public static Effect? Begin(List<Rectangle>? lines)
+    /// <summary>
+    /// Starts the glow (fading in) over the text that is about to be replaced. Null if there is nothing to show.
+    /// <paramref name="working"/>: the AI is still writing, so it stays (breathing, with a slow sweep) until the paste.
+    /// </summary>
+    public static Effect? Begin(List<Rectangle>? lines, bool working = false)
     {
         try
         {
             lines = Clean(lines);
-            return lines.Count == 0 ? null : new Effect(lines);
+            return lines.Count == 0 ? null : new Effect(lines, working);
         }
         catch (Exception ex) { Log.Error("sparkle", ex); return null; }
+    }
+
+    /// <summary>
+    /// The AI starts working on the selected text: the glow appears over it right away and stays until the
+    /// result is pasted (pass it to TextGrabber.PasteAsync) or <see cref="Effect.End"/> is called.
+    /// </summary>
+    public static async Task<(Effect Fx, TextLocator.Selection Before)?> WorkingAsync(TextLocator.Selection? before = null)
+    {
+        if (!Enabled) return null;
+        before ??= await TextLocator.SelectionAsync(250);
+        if (before == null) return null;
+        var fx = Begin(before.Lines, working: true);
+        return fx == null ? null : (fx, before);
     }
 
     /// <summary>After Ctrl+V: moves the glow onto the new text (or starts it there) and lets it fade out.</summary>
@@ -152,8 +191,9 @@ static class Sparkle
         try
         {
             await Task.Delay(90); // let the app draw the pasted text
-            var caret = await TextLocator.CaretAsync(target, 300);
-            var lines = Clean(TextLocator.Replaced(before, caret));
+            // the exact new text if the app can tell, otherwise estimated from the old selection and the caret
+            var lines = Clean(await TextLocator.NewTextAsync(before, 300));
+            if (lines.Count == 0) lines = Clean(TextLocator.Replaced(before, await TextLocator.CaretAsync(target, 300)));
             if (fx == null || fx.IsDisposed) fx = lines.Count > 0 ? new Effect(lines) : null;
             else if (lines.Count > 0) fx.MoveTo(lines);
             fx?.End();
@@ -183,6 +223,7 @@ static class Sparkle
     {
         public List<Rectangle> Lines, Prev = new();
         public double SwapAt = -1, SweepAt = -1, EndAt = double.MaxValue;
+        public bool Working;   // waiting for the AI: breathe and sweep slowly until MoveTo
         public readonly List<Star> Stars = new();
         readonly Random rnd = new();
         double spawnDebt, lastNow;
@@ -191,7 +232,7 @@ static class Sparkle
 
         public void MoveTo(List<Rectangle> lines, double now)
         {
-            Prev = Lines; Lines = lines; SwapAt = now; SweepAt = now;
+            Prev = Lines; Lines = lines; SwapAt = now; SweepAt = now; Working = false;
         }
 
         public void End(double now)
@@ -207,6 +248,7 @@ static class Sparkle
         public float Level(double now)
         {
             float a = Smooth((float)(now / FadeInMs));
+            if (Working && now > FadeInMs) a *= 0.82f + 0.18f * (float)Math.Cos((now - FadeInMs) / 1400.0 * 2 * Math.PI);
             if (now > EndAt) a *= 1 - Smooth((float)((now - EndAt) / FadeOutMs));
             return a;
         }
@@ -247,7 +289,8 @@ static class Sparkle
             if (level <= 0.003f) return;
             float swap = SwapAt < 0 ? 1 : Smooth((float)((now - SwapAt) / SwapMs));
             if (swap < 1 && Prev.Count > 0) Halo(g, Prev, origin, level * (1 - swap), -1);
-            float sweep = SweepAt < 0 ? -1 : (float)((now - SweepAt) / SweepMs);
+            float sweep = SweepAt >= 0 ? (float)((now - SweepAt) / SweepMs)
+                        : Working && now > FadeInMs ? (float)((now - FadeInMs) % WorkSweepMs / WorkSweepMs) : -1;
             Halo(g, Lines, origin, level * swap, sweep);
 
             foreach (var s in Stars)
@@ -371,9 +414,12 @@ static class Sparkle
         readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
         readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
-        internal Effect(List<Rectangle> lines)
+        double safetyAt;
+
+        internal Effect(List<Rectangle> lines, bool working = false)
         {
-            anim = new Anim(lines);
+            anim = new Anim(lines) { Working = working };
+            safetyAt = working ? WorkSafetyMs : SafetyMs;
             area = anim.Bounds();
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
             Bounds = area;
@@ -390,6 +436,7 @@ static class Sparkle
         {
             if (IsDisposed) return;
             anim.MoveTo(lines, Now);
+            safetyAt = Now + SafetyMs;
             area = Rectangle.Union(area, anim.Bounds());
             Bounds = area;
         }
@@ -413,7 +460,7 @@ static class Sparkle
         void Frame()
         {
             double now = Now;
-            if (now > SafetyMs) anim.End(now); // never stays on screen if the paste got lost
+            if (now > safetyAt) anim.End(now); // never stays on screen if the paste got lost
             if (anim.Done(now)) { timer.Stop(); timer.Dispose(); Close(); return; }
             anim.Update(now);
             using var bmp = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);

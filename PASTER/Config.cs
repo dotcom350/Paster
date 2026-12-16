@@ -62,6 +62,10 @@ public class AppConfig
     public string ReasoningEffort { get; set; } = "low";
     public string MainHotkey { get; set; } = "Ctrl+Alt+Space";
     public bool ShowWidget { get; set; } = true;
+    /// <summary>What a click / a double click on the floating button does: "menu", "fix" (silently) or "none".</summary>
+    public string WidgetClick { get; set; } = "menu";
+    public string WidgetDoubleClick { get; set; } = "fix";
+    public static readonly string[] WidgetActions = { "menu", "fix", "none" };
     public int WidgetX { get; set; } = -1;
     public int WidgetY { get; set; } = -1;
     public bool AutoReplace { get; set; } = false;
