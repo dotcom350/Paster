@@ -3,6 +3,14 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.6] - 2026-12-15
+
+### New
+- **Magic sparkle when replacing.** When Paster replaces text in any app, a short violet glow with a
+  light sweep and sparkles appears over the new text for about a second, so you see exactly what
+  changed. It finds the text with Windows UI Automation (Word, Outlook, browsers, Notepad…), never
+  takes focus and lets clicks through. Turn it off in General → Behavior.
+
 ## [1.4.5] - 2026-12-15
 
 ### Fixed

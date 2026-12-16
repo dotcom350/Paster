@@ -130,6 +130,7 @@ class TrayApp : ApplicationContext
 
     void Apply()
     {
+        Sparkle.Enabled = cfg.SparkleOnReplace;
         BuildMenu();
         RegisterHotkeys();
 

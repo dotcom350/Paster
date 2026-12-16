@@ -43,6 +43,7 @@
 | ✍️ **Funciona en cualquier programa** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, el navegador… El resultado sustituye tu selección. |
 | ⚡ **13 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, corregir código. |
 | 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
+| ✨ **Destello mágico** | Un breve resplandor con chispas sobre el texto reemplazado, para que veas exactamente qué cambió. |
 | 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
 | 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
 | 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |
@@ -201,6 +202,7 @@ Algunas cosas que Paster necesita hacer se parecen a lo que hace el malware. Est
 | Atajos globales (`RegisterHotKey`) | Abrir Paster desde cualquier programa | Solo recibe los atajos que configuraste. |
 | Detectar "Ctrl dos veces" (Raw Input) | Atajo principal opcional | Solo se activa si eliges ese atajo. Solo mira la tecla **Ctrl** e ignora todas las demás. **No usa ganchos de teclado.** |
 | Simular `Ctrl+C` / `Ctrl+V` | Copiar tu selección y pegar el resultado | Solo cuando lanzas una acción. |
+| Preguntar a la Automatización de la interfaz de Windows dónde están la selección y el cursor | Colocar el destello sobre el texto reemplazado | Solo en el momento de pegar. Lee posiciones en pantalla, no el texto. Si desactivas el destello, no se hace. |
 | Leer y escribir el portapapeles | Lo mismo | **Tu portapapeles se restaura** justo después. |
 | Micrófono | Dictado | Solo mientras se ve la animación del micrófono. |
 | Inicio con Windows | Opcional | Una entrada normal en `HKCU\…\Run`. Se desactiva en la Configuración. |

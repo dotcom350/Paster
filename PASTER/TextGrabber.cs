@@ -29,7 +29,10 @@ static class TextGrabber
         if (target != IntPtr.Zero && Native.IsWindow(target)) Native.SetForegroundWindow(target);
         await Task.Delay(150);
         await Native.WaitModifiersReleasedAsync(800);
+        // where the selection is, so the sparkle can show what was replaced (never waits more than 250 ms)
+        var before = Sparkle.Enabled ? await TextLocator.SelectionAsync(250) : null;
         Native.SendCtrl('V');
+        if (Sparkle.Enabled) _ = Sparkle.AfterPasteAsync(target, before);
         await Task.Delay(500);
         Restore(backup);
     }

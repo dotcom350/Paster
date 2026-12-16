@@ -77,6 +77,8 @@ public class AppConfig
     public static readonly int[] UpdateIntervals = { 1, 6, 12, 24 };
     /// <summary>The main shortcut fixes the selected text and replaces it right away, without showing anything.</summary>
     public bool MainSilentFix { get; set; } = false;
+    /// <summary>Short magic glow over the text Paster just replaced.</summary>
+    public bool SparkleOnReplace { get; set; } = true;
 
     const int CurrentVersion = 2;
 

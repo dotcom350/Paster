@@ -36,6 +36,9 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <!-- UI Automation client (System.Windows.Automation), to find replaced text for the sparkle effect.
+         It ships in the same Windows Desktop runtime as WinForms: nothing extra to download. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
   </ItemGroup>
 
   <ItemGroup>

@@ -516,11 +516,21 @@ class SettingsForm : Form
         beh.Heading(L.T("Behavior", "Comportamiento"));
         var tWidget = beh.Add(new Toggle(L.T("Floating widget", "Widget flotante"), L.T("Always-visible button; drag it anywhere.", "Botón siempre visible; arrástralo donde quieras."), cfg.ShowWidget), Ui.S(52), Ui.S(6));
         var tStart = beh.Add(new Toggle(L.T("Start with Windows", "Iniciar con Windows"), L.T("Paster opens when you sign in to Windows.", "Paster se abre al iniciar sesión en Windows."), Startup.IsEnabled), Ui.S(52), Ui.S(6));
-        var tAuto = beh.Add(new Toggle(L.T("Instant replace", "Reemplazo instantáneo"), L.T("Per-action shortcuts replace the text without a preview.", "Los atajos de cada acción reemplazan el texto sin vista previa."), cfg.AutoReplace), Ui.S(52), 0);
+        var tAuto = beh.Add(new Toggle(L.T("Instant replace", "Reemplazo instantáneo"), L.T("Per-action shortcuts replace the text without a preview.", "Los atajos de cada acción reemplazan el texto sin vista previa."), cfg.AutoReplace), Ui.S(52), Ui.S(6));
         tWidget.CheckedChanged += () => cfg.ShowWidget = tWidget.Checked;
         tStart.CheckedChanged += () => Startup.Set(tStart.Checked);
         tAuto.CheckedChanged += () => cfg.AutoReplace = tAuto.Checked;
+        var tSpark = beh.Add(new Toggle(L.T("Magic sparkle when replacing", "Destello mágico al reemplazar"),
+            L.T("A short glow shows which text Paster just changed.", "Un breve resplandor muestra qué texto acaba de cambiar Paster."), cfg.SparkleOnReplace), Ui.S(52), 0);
+        tSpark.CheckedChanged += () => { cfg.SparkleOnReplace = Sparkle.Enabled = tSpark.Checked; if (tSpark.Checked) PreviewSparkle(tSpark); };
         AddCard(beh);
+    }
+
+    /// <summary>Plays the sparkle over the toggle's own title, so the user sees what it looks like.</summary>
+    static void PreviewSparkle(Control c)
+    {
+        int w = Math.Min(c.Width - Ui.S(60), TextRenderer.MeasureText(c.Text, Ui.Semi(10f)).Width);
+        Sparkle.Play(new() { c.RectangleToScreen(new Rectangle(0, Ui.S(7), w, Ui.S(20))) });
     }
 
     // ------------------------------------------------------------ About page

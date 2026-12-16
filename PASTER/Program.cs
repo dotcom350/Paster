@@ -43,6 +43,44 @@ static class Program
                 Application.Run(dp);
                 return;
             }
+            if (args[0] == "--demo-locate" && args.Length > 1)
+            {
+                // finds the selection in the foreground app, plays the sparkle there and saves a screenshot of it
+                var target = Native.GetForegroundWindow();
+                var sel = TextLocator.SelectionAsync(2000).GetAwaiter().GetResult();
+                var caret = TextLocator.CaretAsync(target, 2000).GetAwaiter().GetResult();
+                var lines = TextLocator.Replaced(sel, caret);
+                File.WriteAllText(args[1] + ".txt", $"selection={string.Join(";", sel?.Lines ?? new())} field={sel?.Field} caret={caret} lines={string.Join(";", lines)}");
+                if (lines.Count == 0) return;
+                Sparkle.Play(lines);
+                var area = Rectangle.Inflate(lines.Aggregate(Rectangle.Union), 60, 40);
+                var shot = new System.Windows.Forms.Timer { Interval = 380 };
+                shot.Tick += (_, _) =>
+                {
+                    shot.Dispose();
+                    using var bmp = new Bitmap(area.Width, area.Height);
+                    using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                    bmp.Save(args[1]);
+                    var end = new System.Windows.Forms.Timer { Interval = 1200 };
+                    end.Tick += (_, _) => Application.Exit();
+                    end.Start();
+                };
+                shot.Start();
+                Application.Run();
+                return;
+            }
+            if (args[0] == "--demo-sparkle")
+            {
+                // with a file: render sample frames to it; without: play the effect over a sample line
+                if (args.Length > 1) { Sparkle.RenderPreview(args[1]); return; }
+                var wa = Screen.PrimaryScreen!.WorkingArea;
+                var t = new System.Windows.Forms.Timer { Interval = 1600 };
+                t.Tick += (_, _) => { t.Dispose(); Application.Exit(); };
+                Sparkle.Play(new() { new Rectangle(wa.X + wa.Width / 2 - 200, wa.Y + wa.Height / 2 - 14, 400, 28) });
+                t.Start();
+                Application.Run();
+                return;
+            }
             if (args[0] == "--demo-settings")
             {
                 var f = new SettingsForm(cfg, args.Length > 1 ? int.Parse(args[1]) : 0);

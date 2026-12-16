@@ -43,6 +43,7 @@
 | ✍️ **Works in every app** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, the browser… The result replaces your selection. |
 | ⚡ **13 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, fix code. |
 | 🧩 **Your own actions** | Write your own instruction and give it its own shortcut. |
+| ✨ **Magic sparkle** | A short glow and sparkles over the replaced text, so you see exactly what changed. |
 | 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
 | 🎙️ **Voice dictation with GPT** | Speak and the text appears at the cursor. Optionally the AI cleans it up first. |
 | 🤖 **The AI you already have** | Your ChatGPT Plus/Pro plan (no API key), OpenAI, Claude, OpenRouter, local Ollama or any OpenAI-compatible API. |
@@ -193,6 +194,7 @@ Some things Paster needs to do look like what malware does. This is exactly what
 | Global shortcuts (`RegisterHotKey`) | To open Paster from any app | It only receives the shortcuts you configured |
 | Detect "Ctrl pressed twice" (Raw Input) | Optional main shortcut | Only active if you choose it. It only looks at the **Ctrl** key, ignores all other keys, and **does not use a keyboard hook**. |
 | Simulate `Ctrl+C` / `Ctrl+V` | Copy your selection and paste the result | Only when you trigger an action |
+| Ask Windows UI Automation where the selection and the cursor are | Place the sparkle over the replaced text | Only at the moment of pasting. It reads positions on screen, not the text. Turning the sparkle off stops it. |
 | Read and write the clipboard | Same as above | **Your clipboard is restored** right after |
 | Microphone | Dictation | Only while the microphone animation is visible |
 | Start with Windows | Optional | A normal entry under `HKCU\…\Run`. You can switch it off in Settings. |

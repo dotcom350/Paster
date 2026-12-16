@@ -305,5 +305,7 @@
   "Corrects and replaces the selected text by itself. Nothing selected: the menu opens.": "Corrige e substitui sozinho o texto selecionado. Sem seleção: abre o menu.",
   "Click to choose a model. “Other model…” lets you type any name.": "Clique para escolher um modelo. “Outro modelo…” permite digitar qualquer nome.",
   "Other model…": "Outro modelo…",
-  "Spoken language · “Automatic” detects it by itself": "Idioma falado · “Automático” o detecta sozinho"
+  "Spoken language · “Automatic” detects it by itself": "Idioma falado · “Automático” o detecta sozinho",
+  "Magic sparkle when replacing": "Brilho mágico ao substituir",
+  "A short glow shows which text Paster just changed.": "Um breve brilho mostra qual texto o Paster acabou de alterar."
 }
