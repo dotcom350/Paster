@@ -79,6 +79,7 @@ Without selecting anything, Paster works as a quick prompt: type an instruction 
 | `Ctrl+Alt+Space` | Open Paster on the selected text |
 | `Ctrl+Alt+G` | Fix spelling and grammar directly |
 | `Ctrl+Alt+E` | Translate to English directly |
+| `Ctrl+Alt+P` | Improve prompt for AI directly |
 | `Ctrl+Alt+D` | Start / stop dictation |
 
 The main shortcut can also be **Ctrl pressed twice**, `F8`, `Ctrl+Space`, or any combination you record.
@@ -101,7 +102,7 @@ The 14 built-in actions have detailed instructions (for example, "Fix" changes o
 
 ### Improve prompt for AI
 
-Write what you want from an AI the way it comes to mind ("make the login button work, it does nothing and there's an undefined error"), select it and run **Improve prompt for AI**. Paster rewrites it as a clear, explicit prompt that ChatGPT, Claude or a coding assistant understands at once:
+Write what you want from an AI the way it comes to mind ("make the login button work, it does nothing and there's an undefined error"), select it and press **`Ctrl+Alt+P`** (or pick **Improve prompt for AI** in the menu). With **Instant replace** on, the improved prompt replaces your text right there, with the sparkle and no window. Nothing selected? Type the request in the Paster window and pick the action. Paster rewrites it as a clear, explicit prompt that ChatGPT, Claude or a coding assistant understands at once:
 
 - **Goal, context, requirements and expected result**, as short labeled parts with bullets, in the language you wrote in.
 - **For code**, it also asks for the language and framework, the files or functions involved, current vs expected behavior, the error messages, and constraints such as tests or not breaking what already works.

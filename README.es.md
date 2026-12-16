@@ -81,6 +81,7 @@ Si no hay nada seleccionado, Paster funciona como un cuadro de instrucciones rá
 | `Ctrl+Alt+Espacio` | Abrir Paster con el texto seleccionado |
 | `Ctrl+Alt+G` | Corregir ortografía y gramática directamente |
 | `Ctrl+Alt+E` | Traducir al inglés directamente |
+| `Ctrl+Alt+P` | Mejorar prompt para IA directamente |
 | `Ctrl+Alt+D` | Empezar / terminar el dictado |
 
 El atajo principal también puede ser **Ctrl dos veces**, `F8`, `Ctrl+Espacio` o la combinación que tú grabes.
@@ -103,7 +104,7 @@ Las 14 acciones incluidas tienen instrucciones detalladas (por ejemplo, "Corregi
 
 ### Mejorar prompt para IA
 
-Escribe lo que quieres pedirle a una IA tal como te salga ("haz que funcione el botón de login, no hace nada y sale un error de undefined"), selecciónalo y usa **Mejorar prompt para IA**. Paster lo reescribe como un prompt claro y explícito que ChatGPT, Claude o un asistente de programación entienden a la primera:
+Escribe lo que quieres pedirle a una IA tal como te salga ("haz que funcione el botón de login, no hace nada y sale un error de undefined"), selecciónalo y pulsa **`Ctrl+Alt+P`** (o elige **Mejorar prompt para IA** en el menú). Con **Reemplazo instantáneo** activado, el prompt mejorado reemplaza tu texto ahí mismo, con el destello y sin ventana. ¿Nada seleccionado? Escribe la petición en la ventana de Paster y elige la acción. Paster lo reescribe como un prompt claro y explícito que ChatGPT, Claude o un asistente de programación entienden a la primera:
 
 - **Objetivo, contexto, requisitos y resultado esperado**, en partes cortas con título y viñetas, en el idioma en que escribiste.
 - **Si es de código**, además pide el lenguaje y el framework, los archivos o funciones implicados, el comportamiento actual frente al esperado, los mensajes de error y restricciones como pruebas o no romper lo que ya funciona.

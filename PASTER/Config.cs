@@ -80,7 +80,7 @@ public class AppConfig
     /// <summary>Short magic glow over the text Paster just replaced.</summary>
     public bool SparkleOnReplace { get; set; } = true;
 
-    const int CurrentVersion = 3;
+    const int CurrentVersion = 4;
 
     public static readonly string[] ProviderIds = { "chatgpt", "openai", "openrouter", "anthropic", "ollama", "custom" };
 
@@ -184,7 +184,7 @@ public class AppConfig
             "Escribe una respuesta a este mensaje, lista para enviar, en el mismo idioma y con un tono acorde. Responde a cada pregunta o petición que contenga. Escribe solo la respuesta; usa [marcadores] para los datos que no sepas."),
         new("prompt", "Improve prompt for AI", "Mejorar prompt para IA",
             "Rewrite this request as a clear, detailed prompt that another AI (ChatGPT, Claude, a coding assistant…) will understand at once. Do not answer or carry out the request: only improve how it is asked, keeping the intent and the language. Make explicit: the goal; the relevant context; the exact requirements and constraints; what to avoid; and the expected result and format. If it is about code, also state the language and framework, the files or functions involved, current vs expected behavior, any error messages, and requirements such as style, tests or not breaking existing behavior. Organize it in short labeled parts (goal, context, requirements, expected result), with the labels written in the language of the request and '- ' bullets, as plain text. Do not invent facts: where an important detail is missing, add a [placeholder] for it.",
-            "Reescribe esta petición como un prompt claro y detallado que otra IA (ChatGPT, Claude, un asistente de programación…) entienda a la primera. No respondas ni ejecutes la petición: solo mejora cómo está pedida, manteniendo la intención y el idioma. Deja explícito: el objetivo; el contexto relevante; los requisitos y restricciones exactos; qué evitar; y el resultado y formato esperados. Si trata de código, indica también el lenguaje y el framework, los archivos o funciones implicados, el comportamiento actual frente al esperado, los mensajes de error y requisitos como estilo, pruebas o no romper lo que ya funciona. Organízalo en partes cortas con título (objetivo, contexto, requisitos, resultado esperado), con los títulos en el idioma de la petición y viñetas con '- ', en texto plano. No inventes datos: donde falte un detalle importante, pon un [marcador]."),
+            "Reescribe esta petición como un prompt claro y detallado que otra IA (ChatGPT, Claude, un asistente de programación…) entienda a la primera. No respondas ni ejecutes la petición: solo mejora cómo está pedida, manteniendo la intención y el idioma. Deja explícito: el objetivo; el contexto relevante; los requisitos y restricciones exactos; qué evitar; y el resultado y formato esperados. Si trata de código, indica también el lenguaje y el framework, los archivos o funciones implicados, el comportamiento actual frente al esperado, los mensajes de error y requisitos como estilo, pruebas o no romper lo que ya funciona. Organízalo en partes cortas con título (objetivo, contexto, requisitos, resultado esperado), con los títulos en el idioma de la petición y viñetas con '- ', en texto plano. No inventes datos: donde falte un detalle importante, pon un [marcador].", "Ctrl+Alt+P"),
         new("code", "Fix code", "Corregir código",
             "Fix the bugs and errors in this code with minimal changes, keeping its style, language and comments. Return only the complete corrected code, without markdown fences or explanations.",
             "Corrige los fallos y errores de este código con los cambios mínimos, manteniendo su estilo, lenguaje y comentarios. Devuelve solo el código completo corregido, sin bloques markdown ni explicaciones."),
@@ -291,6 +291,14 @@ public class AppConfig
                 int at = c.Prompts.FindIndex(p => p.BuiltIn == "code");
                 c.Prompts.Insert(at < 0 ? c.Prompts.Count : at, item);
             }
+        }
+        if (c.ConfigVersion < 4)
+        {
+            // 1.4.10: "Improve prompt for AI" gets its own shortcut, like the other main actions, when it is free
+            const string key = "Ctrl+Alt+P";
+            if (c.Prompts.FirstOrDefault(p => p.BuiltIn == "prompt") is { Hotkey: "" } pr
+                && c.MainHotkey != key && c.Dictation?.Hotkey != key && !c.Prompts.Any(p => p.Hotkey == key))
+                pr.Hotkey = key;
         }
         c.ConfigVersion = CurrentVersion;
         L.Lang = c.Language;

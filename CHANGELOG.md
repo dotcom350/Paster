@@ -3,6 +3,13 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.10] - 2026-12-15
+
+### Changed
+- **Improve prompt for AI** now has its own shortcut, **Ctrl+Alt+P**, like the other main actions: select the
+  text, press it and the improved prompt replaces it with the magic sparkle, without any window (when
+  "Instant replace" is on). Existing installations get the shortcut too if it is free.
+
 ## [1.4.9] - 2026-12-15
 
 ### Fixed
