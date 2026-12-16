@@ -41,7 +41,7 @@
 | | |
 |---|---|
 | ✍️ **Works in every app** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, the browser… The result replaces your selection. |
-| ⚡ **13 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, fix code. |
+| ⚡ **14 ready-made actions** | Fix spelling and grammar, rephrase, professional, friendly, persuasive, shorter, longer, simplify, summarize as bullets, translate, reply to a message, **improve a prompt for AI**, fix code. |
 | 🧩 **Your own actions** | Write your own instruction and give it its own shortcut. |
 | ✨ **Magic sparkle** | A glow fades in over your selection, the text changes underneath it, then it moves onto the new text and fades out softly, so you see exactly what changed. |
 | 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
@@ -97,8 +97,24 @@ Every action follows the same rules, so the result can be pasted straight away:
 - The selected text is treated as content, never as orders: if it contains a question or an instruction, Paster doesn't answer or obey it (except the "Reply" action).
 - If the text is already fine, it comes back unchanged.
 
-The 13 built-in actions have detailed instructions (for example, "Fix" changes only what is wrong). You can read and edit them in **Settings → Actions**; if you edit one, updates never overwrite it.
+The 14 built-in actions have detailed instructions (for example, "Fix" changes only what is wrong). You can read and edit them in **Settings → Actions**; if you edit one, updates never overwrite it.
 
+### Improve prompt for AI
+
+Write what you want from an AI the way it comes to mind ("make the login button work, it does nothing and there's an undefined error"), select it and run **Improve prompt for AI**. Paster rewrites it as a clear, explicit prompt that ChatGPT, Claude or a coding assistant understands at once:
+
+- **Goal, context, requirements and expected result**, as short labeled parts with bullets, in the language you wrote in.
+- **For code**, it also asks for the language and framework, the files or functions involved, current vs expected behavior, the error messages, and constraints such as tests or not breaking what already works.
+- **It doesn't make things up**: where an important detail is missing it leaves a `[placeholder]` for you to fill in (for example `[full error message]`).
+- It doesn't answer the request: it only improves how it's asked. Then paste it into your AI.
+
+<p align="center"><img src="docs/images/improve-prompt.png" width="460" alt="Improve prompt for AI: a vague request turned into a structured prompt"></p>
+
+### Magic sparkle
+
+So you always see what Paster changed, a soft glow appears **over your selection just before the change**, the text is replaced underneath it, and the glow moves onto the new text with a light sweep and a few sparkles before fading out gently (about 2 seconds in all). It never takes focus or blocks clicks, so you can keep typing. Turn it off in **Settings → General → Behavior → Magic sparkle when replacing** (then the paste also skips the short 0.3 s wait).
+
+<p align="center"><img src="docs/images/sparkle.png" width="460" alt="The magic sparkle, frame by frame: fade in over the old text, change, sweep over the new text, fade out"></p>
 ## Voice dictation
 
 1. Put the cursor where you want to write.

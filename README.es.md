@@ -41,7 +41,7 @@
 | | |
 |---|---|
 | ✍️ **Funciona en cualquier programa** | Word, Outlook, Gmail, WhatsApp, Slack, VS Code, el navegador… El resultado sustituye tu selección. |
-| ⚡ **13 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, corregir código. |
+| ⚡ **14 acciones listas** | Corregir ortografía y gramática, reformular, más profesional, más amigable, más persuasivo, más corto, más largo, simplificar, resumir en viñetas, traducir, responder un mensaje, **mejorar un prompt para IA**, corregir código. |
 | 🧩 **Tus propias acciones** | Escribe tu instrucción y asígnale su propio atajo. |
 | ✨ **Destello mágico** | Un resplandor aparece suave sobre tu selección, el texto cambia debajo, pasa al texto nuevo y se desvanece suave, para que veas exactamente qué cambió. |
 | 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
@@ -99,8 +99,24 @@ Todas las acciones siguen las mismas reglas, para que el resultado se pueda pega
 - El texto seleccionado se trata como contenido, nunca como órdenes: si trae una pregunta o una instrucción, Paster no la responde ni la obedece (salvo la acción "Responder").
 - Si el texto ya está bien, vuelve sin cambios.
 
-Las 13 acciones incluidas tienen instrucciones detalladas (por ejemplo, "Corregir" solo cambia lo que está mal). Puedes leerlas y editarlas en **Configuración → Acciones**; si editas una, las actualizaciones nunca la sobrescriben.
+Las 14 acciones incluidas tienen instrucciones detalladas (por ejemplo, "Corregir" solo cambia lo que está mal). Puedes leerlas y editarlas en **Configuración → Acciones**; si editas una, las actualizaciones nunca la sobrescriben.
 
+### Mejorar prompt para IA
+
+Escribe lo que quieres pedirle a una IA tal como te salga ("haz que funcione el botón de login, no hace nada y sale un error de undefined"), selecciónalo y usa **Mejorar prompt para IA**. Paster lo reescribe como un prompt claro y explícito que ChatGPT, Claude o un asistente de programación entienden a la primera:
+
+- **Objetivo, contexto, requisitos y resultado esperado**, en partes cortas con título y viñetas, en el idioma en que escribiste.
+- **Si es de código**, además pide el lenguaje y el framework, los archivos o funciones implicados, el comportamiento actual frente al esperado, los mensajes de error y restricciones como pruebas o no romper lo que ya funciona.
+- **No se inventa nada**: donde falta un detalle importante deja un `[marcador]` para que lo completes (por ejemplo `[mensaje de error completo]`).
+- No responde la petición: solo mejora cómo está pedida. Después la pegas en tu IA.
+
+<p align="center"><img src="docs/images/improve-prompt.png" width="460" alt="Mejorar prompt para IA: una petición vaga convertida en un prompt estructurado"></p>
+
+### Destello mágico
+
+Para que siempre veas qué cambió Paster, aparece un resplandor suave **sobre tu selección justo antes del cambio**, el texto se reemplaza debajo, y el brillo pasa al texto nuevo con una luz que lo recorre y unas chispas antes de desvanecerse suave (unos 2 segundos en total). Nunca roba el foco ni bloquea los clics, así que puedes seguir escribiendo. Se desactiva en **Configuración → General → Comportamiento → Destello mágico al reemplazar** (y entonces el pegado se ahorra también la breve espera de 0,3 s).
+
+<p align="center"><img src="docs/images/sparkle.png" width="460" alt="El destello mágico, paso a paso: aparece sobre el texto viejo, cambio, barrido sobre el texto nuevo, desaparece"></p>
 ## Dictado por voz
 
 1. Pon el cursor donde quieras escribir.

@@ -80,7 +80,7 @@ public class AppConfig
     /// <summary>Short magic glow over the text Paster just replaced.</summary>
     public bool SparkleOnReplace { get; set; } = true;
 
-    const int CurrentVersion = 2;
+    const int CurrentVersion = 3;
 
     public static readonly string[] ProviderIds = { "chatgpt", "openai", "openrouter", "anthropic", "ollama", "custom" };
 
@@ -182,6 +182,9 @@ public class AppConfig
         new("reply", "Reply to this message", "Responder a este mensaje",
             "Write a reply to this message, ready to send, in the same language and a matching tone. Answer every question or request in it. Write only the reply; use [placeholders] for details you don't know.",
             "Escribe una respuesta a este mensaje, lista para enviar, en el mismo idioma y con un tono acorde. Responde a cada pregunta o petición que contenga. Escribe solo la respuesta; usa [marcadores] para los datos que no sepas."),
+        new("prompt", "Improve prompt for AI", "Mejorar prompt para IA",
+            "Rewrite this request as a clear, detailed prompt that another AI (ChatGPT, Claude, a coding assistant…) will understand at once. Do not answer or carry out the request: only improve how it is asked, keeping the intent and the language. Make explicit: the goal; the relevant context; the exact requirements and constraints; what to avoid; and the expected result and format. If it is about code, also state the language and framework, the files or functions involved, current vs expected behavior, any error messages, and requirements such as style, tests or not breaking existing behavior. Organize it in short labeled parts (goal, context, requirements, expected result), with the labels written in the language of the request and '- ' bullets, as plain text. Do not invent facts: where an important detail is missing, add a [placeholder] for it.",
+            "Reescribe esta petición como un prompt claro y detallado que otra IA (ChatGPT, Claude, un asistente de programación…) entienda a la primera. No respondas ni ejecutes la petición: solo mejora cómo está pedida, manteniendo la intención y el idioma. Deja explícito: el objetivo; el contexto relevante; los requisitos y restricciones exactos; qué evitar; y el resultado y formato esperados. Si trata de código, indica también el lenguaje y el framework, los archivos o funciones implicados, el comportamiento actual frente al esperado, los mensajes de error y requisitos como estilo, pruebas o no romper lo que ya funciona. Organízalo en partes cortas con título (objetivo, contexto, requisitos, resultado esperado), con los títulos en el idioma de la petición y viñetas con '- ', en texto plano. No inventes datos: donde falte un detalle importante, pon un [marcador]."),
         new("code", "Fix code", "Corregir código",
             "Fix the bugs and errors in this code with minimal changes, keeping its style, language and comments. Return only the complete corrected code, without markdown fences or explanations.",
             "Corrige los fallos y errores de este código con los cambios mínimos, manteniendo su estilo, lenguaje y comentarios. Devuelve solo el código completo corregido, sin bloques markdown ni explicaciones."),
@@ -277,6 +280,17 @@ public class AppConfig
             // Before 1.4 "en" was the default, not a choice: follow Windows from now on.
             if (c.Language == "en") c.Language = L.System;
             c.Dictation ??= new DictationSettings();
+        }
+        if (c.ConfigVersion < 3)
+        {
+            // 1.4.8 added "Improve prompt for AI": give it to existing users too, before "Fix code"
+            c.LocalizePrompts(); // marks built-ins so they can be found by id
+            if (!c.Prompts.Any(p => p.BuiltIn == "prompt") && Defs.FirstOrDefault(d => d.Id == "prompt") is { } d)
+            {
+                var item = new PromptItem { BuiltIn = d.Id, Name = L.T(d.En, d.Es), Instruction = L.T(d.IEn, d.IEs) };
+                int at = c.Prompts.FindIndex(p => p.BuiltIn == "code");
+                c.Prompts.Insert(at < 0 ? c.Prompts.Count : at, item);
+            }
         }
         c.ConfigVersion = CurrentVersion;
         L.Lang = c.Language;

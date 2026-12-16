@@ -91,6 +91,7 @@ static class Ui
     {
         var n = name.ToLowerInvariant();
         bool Has(params string[] w) => w.Any(n.Contains);
+        if (Has("prompt")) return GIdea;
         if (Has("código", "codigo", "code")) return GCode;
         if (Has("tradu", "transl")) return GGlobe;
         if (Has("corregir", "ortogra", "gramát", "gramat", "fix", "grammar", "spelling")) return GAccept;

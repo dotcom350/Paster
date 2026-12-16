@@ -3,6 +3,18 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.8] - 2026-12-15
+
+### New
+- **Improve prompt for AI** (new built-in action): turns a vague request into a clear, explicit
+  prompt that ChatGPT, Claude or a coding assistant understands at once: goal, context, requirements
+  and expected result, in your language. For code it also covers language, files, current vs expected
+  behavior and errors. Missing details become [placeholders] instead of being invented. Existing
+  installations get the action too.
+
+### Docs
+- README: pictures of the magic sparkle and of the new action.
+
 ## [1.4.7] - 2026-12-15
 
 ### Improved
