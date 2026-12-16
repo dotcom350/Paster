@@ -3,6 +3,12 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.4.16] - 2026-12-15
+
+### Changed
+- **Dictation**: a new live voice wave. Three layered waves (violet to cyan, like the sparkle) rise and fall with
+  your voice in real time, smoothly at about 60 fps, and settle into an almost flat line when you pause.
+
 ## [1.4.15] - 2026-12-15
 
 ### New

@@ -101,28 +101,87 @@ class MicVisual : Painted
     }
 }
 
-/// <summary>Live waveform: a scrolling row of rounded bars fed with input levels.</summary>
+/// <summary>
+/// Live voice wave: three layered waves (violet → cyan, like the sparkle) whose height follows the voice in
+/// real time. It rises fast when you speak, settles softly when you stop and is an almost flat line in
+/// silence. Animated at about 60 fps while visible; fed with the input level (0..1) by Push.
+/// </summary>
 class Waveform : Painted
 {
-    readonly float[] bars = new float[44];
-    int head;
-    public void Push(float level) { bars[head] = level; head = (head + 1) % bars.Length; Invalidate(); }
-    public void Clear() { Array.Clear(bars); Invalidate(); }
+    static readonly Color Violet = Color.FromArgb(167, 139, 250), Cyan = Color.FromArgb(103, 232, 249);
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
+    readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    float target, amp, lastMs;
+
+    public Waveform()
+    {
+        timer.Tick += (_, _) => Step();
+        VisibleChanged += (_, _) => { if (Visible) timer.Start(); else timer.Stop(); };
+    }
+
+    /// <summary>Latest input level, 0..1.</summary>
+    public void Push(float level) => target = Math.Clamp(level, 0, 1);
+    public void Clear() { target = amp = 0; Invalidate(); }
+
+    void Step()
+    {
+        float now = (float)clock.Elapsed.TotalMilliseconds, dt = Math.Clamp(now - lastMs, 1, 100);
+        lastMs = now;
+        // attack fast, release slowly: speech looks lively, pauses don't flicker
+        float k = target > amp ? 1 - MathF.Exp(-dt / 45f) : 1 - MathF.Exp(-dt / 220f);
+        amp += (target - amp) * k;
+        Invalidate();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        int n = bars.Length;
-        float slot = (float)Width / n, bw = Math.Max(Ui.K * 2, slot * 0.55f);
-        for (int i = 0; i < n; i++)
+        g.Clear(ParentBack);
+        float w = Width, h = Height, mid = h / 2f, t = (float)clock.Elapsed.TotalSeconds;
+        if (w < 4 || h < 4) return;
+        // the voice drives the height; a tiny floor keeps a calm ripple in silence
+        float a = Math.Clamp(0.06f + amp * 1.6f, 0, 1) * (mid - Ui.K * 2);
+
+        // soft glow behind, stronger with the voice
+        if (amp > 0.03f)
         {
-            float v = bars[(head + i) % n];
-            float h = Math.Max(bw, v * Height);
-            float x = i * slot + (slot - bw) / 2, y = (Height - h) / 2;
-            // older bars fade out on the left
-            int a = 60 + (int)(195f * i / n);
-            Ui.FillRound(g, Color.FromArgb(a, v > 0.02f ? Ui.Accent : Ui.Faint), new RectangleF(x, y, bw, h), bw / 2);
+            var glowRect = new RectangleF(w * 0.15f, mid - a, w * 0.7f, a * 2);
+            using var path = new GraphicsPath();
+            path.AddEllipse(glowRect);
+            using var pg = new PathGradientBrush(path) { CenterColor = Color.FromArgb((int)(70 * Math.Min(1, amp * 1.6f)), Violet), SurroundColors = new[] { Color.FromArgb(0, Violet) } };
+            g.FillPath(pg, path);
         }
+
+        // three layers: different speed, frequency and phase; the front one is the brightest
+        (float speed, float freq, float scale, int alpha, float width)[] layers =
+        {
+            (-2.1f, 1.7f, 0.55f, 70, 1.4f),
+            (1.6f, 2.6f, 0.75f, 120, 1.8f),
+            (2.8f, 2.1f, 1.00f, 235, 2.4f),
+        };
+        var pts = new PointF[Math.Max(24, (int)(w / 3))];
+        using var brush = new LinearGradientBrush(new RectangleF(0, 0, w, h), Violet, Cyan, 0f);
+        foreach (var (speed, freq, scale, alpha, width) in layers)
+        {
+            for (int i = 0; i < pts.Length; i++)
+            {
+                float x = i / (float)(pts.Length - 1);
+                // the wave is tallest in the middle and calm at both ends
+                float env = MathF.Pow(Math.Max(0f, MathF.Sin(MathF.PI * x)), 2.2f);   // sin(π) is a hair below 0: no NaN at the end
+                float y = MathF.Sin(x * freq * 2 * MathF.PI + t * speed) * 0.75f + MathF.Sin(x * freq * 5.3f + t * speed * 1.7f) * 0.25f;
+                pts[i] = new PointF(x * w, mid + y * a * scale * env);
+            }
+            var c1 = Color.FromArgb(alpha, Violet); var c2 = Color.FromArgb(alpha, Cyan);
+            brush.LinearColors = new[] { c1, c2 };
+            using var pen = new Pen(brush, width * Ui.K) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawCurve(pen, pts, 0.5f);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) timer.Dispose();
+        base.Dispose(disposing);
     }
 }

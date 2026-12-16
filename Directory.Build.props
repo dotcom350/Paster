@@ -1,7 +1,7 @@
 <Project>
   <!-- Shared by the app and the installer. Bump <Version> for every release (the CI takes it from the git tag). -->
   <PropertyGroup>
-    <Version>1.4.15</Version>
+    <Version>1.4.16</Version>
     <Product>Paster</Product>
     <Company>David RT</Company>
     <Authors>David RT</Authors>
