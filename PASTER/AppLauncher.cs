@@ -68,6 +68,46 @@ static class AppLauncher
     static readonly HashSet<string> Fillers = new() { "por", "favor", "porfa", "please", "hey", "oye", "paster", "puedes", "podrias", "can", "could", "you", "me", "se", "bitte", "sil", "vous", "plait", "per", "piacere", "pode", "voce", "ok", "okay", "vale" };
     static readonly HashSet<string> Articles = new() { "el", "la", "los", "las", "un", "una", "the", "a", "an", "my", "mi", "o", "os", "as", "le", "les", "l", "il", "lo", "die", "der", "das", "den", "app", "aplicacion", "programa", "application", "program", "aplicativo", "appli", "programm" };
 
+    /// <summary>The "open" verbs of one language, for the offline recognizer that listens for commands.</summary>
+    public static string[] VerbsFor(string lang) => lang switch
+    {
+        "es" => new[] { "abre", "abrir", "abra", "ejecuta", "inicia", "lanza", "arranca" },
+        "pt" => new[] { "abre", "abra", "abrir", "executa", "inicie", "inicia" },
+        "fr" => new[] { "ouvre", "ouvrir", "lance", "lancer", "démarre" },
+        "de" => new[] { "öffne", "öffnen", "starte", "starten" },
+        "it" => new[] { "apri", "aprire", "avvia" },
+        _ => new[] { "open", "launch", "start", "run" },
+    };
+
+    /// <summary>
+    /// When the phrase starts with an "open" verb, even one heard slightly wrong ("aber" for "abre"), the phrase with
+    /// the verb spelled right; otherwise null. For text from the offline recognizer.
+    /// </summary>
+    public static string? AsCommand(string said)
+    {
+        var words = Normalize(said).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        while (words.Count > 0 && Fillers.Contains(words[0]) && !Verbs.Contains(words[0])) words.RemoveAt(0);
+        if (words.Count < 2) return null;
+        if (!Verbs.Contains(words[0]))
+        {
+            string? near = words[0].Length >= 4 ? Verbs.FirstOrDefault(v => v.Length >= 4 && NearlySame(words[0], v)) : null;
+            if (near == null) return null;
+            words[0] = near;
+        }
+        return string.Join(' ', words);
+    }
+
+    /// <summary>One letter added, missing, changed, or two neighbours swapped.</summary>
+    static bool NearlySame(string a, string b)
+    {
+        if (Math.Abs(a.Length - b.Length) > 1) return false;
+        if (Levenshtein(a, b) <= 1) return true;
+        if (a.Length != b.Length) return false;
+        int i = 0;
+        while (i < a.Length && a[i] == b[i]) i++;
+        return i + 1 < a.Length && a[i] == b[i + 1] && a[i + 1] == b[i] && a[(i + 2)..] == b[(i + 2)..];
+    }
+
     /// <summary>"Abre el bloc de notas, por favor." → "bloc de notas" (null when it does not start with "open").</summary>
     static string? Query(string said)
     {

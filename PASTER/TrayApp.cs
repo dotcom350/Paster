@@ -17,6 +17,8 @@ class TrayApp : ApplicationContext
     readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 5 * 60 * 1000 }; // the chosen interval (1–24 h) is checked on each tick
     readonly List<RegisteredWaitHandle> waits = new();
     readonly HandCursor hand;
+    readonly VoiceListener voice;
+    VoiceToast? toast;
     Action? balloonClick;
     Widget? widget;
     ActionPopup? popup;
@@ -44,6 +46,10 @@ class TrayApp : ApplicationContext
             Balloon(6000, L.T("Hand cursor", "Cursor con la mano"), msg, ToolTipIcon.Warning);
             if (problem == CameraProblem.Blocked) balloonClick = HandCursor.OpenCameraPrivacySettings;
         };
+        voice = new VoiceListener(cfg, ui);
+        voice.RunningChanged += BuildMenu;
+        voice.Failed += msg => Balloon(6000, L.T("Voice commands", "Comandos de voz"), msg, ToolTipIcon.Warning);
+        voice.Said += msg => { if (toast == null || toast.IsDisposed) toast = new VoiceToast(); toast.Say(msg); };
         doubleCtrl.Fired += () => Trigger(null);
         // Shortcuts stay active while Settings is open (so a new one can be tried right away);
         // they pause only while a shortcut box is recording keys.
@@ -130,6 +136,8 @@ class TrayApp : ApplicationContext
         if (cfg.Hand.Enabled)
             menu.Items.Add(new ToolStripMenuItem(string.IsNullOrEmpty(cfg.Hand.Hotkey) ? L.T("Hand cursor", "Cursor con la mano")
                 : L.F("Hand cursor   ({0})", "Cursor con la mano   ({0})", HotkeyText.Display(cfg.Hand.Hotkey)), null, (_, _) => ToggleHand()) { Checked = hand.Running });
+        if (cfg.Voice.Listen || voice.Running || VoiceAssets.Ready(VoiceAssets.For(cfg)))
+            menu.Items.Add(new ToolStripMenuItem(L.T("Listen for voice commands", "Escuchar comandos de voz"), null, (_, _) => ToggleListening()) { Checked = voice.Running });
         menu.Items.Add(new ToolStripMenuItem(L.T("Settings…", "Configuración…"), null, (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripMenuItem(L.T("Show floating widget", "Mostrar widget flotante"), null, (_, _) => { cfg.ShowWidget = !cfg.ShowWidget; cfg.Save(); Apply(); }) { Checked = cfg.ShowWidget });
         if (pendingUpdate != null)
@@ -150,6 +158,7 @@ class TrayApp : ApplicationContext
     {
         Sparkle.Enabled = cfg.SparkleOnReplace;
         if (!cfg.Hand.Enabled && hand.Running) hand.Stop();
+        voice.Sync();
         BuildMenu();
         RegisterHotkeys();
 
@@ -304,7 +313,8 @@ class TrayApp : ApplicationContext
         popup?.Close();
         var target = Native.GetForegroundWindow();
         dictation = new DictationPopup(cfg, target);
-        dictation.FormClosed += (_, _) => { dictation = null; MaybeInstallUpdate(); };
+        voice.Paused = true;
+        dictation.FormClosed += (_, _) => { dictation = null; voice.Paused = false; MaybeInstallUpdate(); };
         dictation.Show();
     }
 
@@ -316,12 +326,20 @@ class TrayApp : ApplicationContext
         hand.Toggle();
     }
 
+    /// <summary>Tray item: always-on voice commands on or off. Not downloaded yet: Settings does it.</summary>
+    void ToggleListening()
+    {
+        if (voice.Running) { cfg.Voice.Listen = false; cfg.Save(); voice.Sync(); BuildMenu(); return; }
+        if (!VoiceAssets.Ready(VoiceAssets.For(cfg))) { OpenSettings(SettingsForm.PageDictation); return; }
+        cfg.Voice.Listen = true; cfg.Save(); voice.Sync();
+    }
+
     void OpenSettings() => OpenSettings(0);
 
     void OpenSettings(int page)
     {
         if (settings != null) { settings.Activate(); return; }
-        settings = new SettingsForm(cfg, page) { PendingUpdate = pendingUpdate, Hand = hand };
+        settings = new SettingsForm(cfg, page) { PendingUpdate = pendingUpdate, Hand = hand, Voice = voice };
         settings.FormClosed += (_, _) => { settings = null; Apply(); MaybeInstallUpdate(); };
         settings.LanguageChanged += () =>
         {
@@ -398,6 +416,8 @@ class TrayApp : ApplicationContext
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemTheme;
         foreach (var w in waits) w.Unregister(null);
         hand.Dispose();
+        voice.Dispose();
+        toast?.Dispose();
         updateTimer.Dispose();
         doubleCtrl.Dispose();
         hotkeys.Clear();

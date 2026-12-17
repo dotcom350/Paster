@@ -3,6 +3,22 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.6.0] - 2026-12-17
+
+### New
+- **Always listen for voice commands** (Settings → Dictation → Voice commands, off by default): no shortcut needed,
+  just say "open Spotify" or "abre la calculadora" and Paster opens it. The voice is recognized **offline on your
+  PC** with the free Vosk recognizer, so nothing is sent and no tokens are spent. Works in Spanish, English,
+  Portuguese, French, German and Italian: choose the language you speak. The first time it downloads about 90 MB
+  once, each file checked against a fixed SHA-256. A short note on screen says what it opens; ordinary talk is
+  ignored. It pauses while you dictate, and the tray menu turns it on and off. Optionally, a command with a name
+  the offline model does not know can be sent to your dictation service (off by default).
+- **Pointer glow** for the hand cursor: a ring follows the pointer, smaller and amber while clicking or dragging,
+  with arrows while scrolling and a ripple on every click. It can be turned off in Settings → Hand control.
+
+### Fixed
+- The camera preview of the hand cursor can now be turned off (and on) while the camera is running.
+
 ## [1.5.0] - 2026-12-17
 
 ### New

@@ -50,7 +50,7 @@
 | 🎙️ **Write while you speak** | Dictation writes each phrase at the cursor when you pause; Enter, the shortcut or a long silence finishes. |
 | 🪄 **Silent fix** | Optional: the shortcut corrects the selected text and replaces it by itself, without opening any window. |
 | 🎙️ **Voice dictation with GPT** | Speak and the text appears at the cursor. Optionally the AI cleans it up first. |
-| 🗣️ **Open apps by voice** | Optional: say "open Spotify" while dictating and Paster opens it. Websites too. |
+| 🗣️ **Voice commands** | Optional: say "open Spotify" and Paster opens it, without pressing anything. Recognized offline, in 6 languages. |
 | ✋ **Your hand as a mouse** | Optional: move the pointer with your hand in front of the webcam; pinch to click. Runs entirely on your PC. |
 | 🤖 **The AI you already have** | Your ChatGPT Plus/Pro plan (no API key), OpenAI, Claude, OpenRouter, local Ollama or any OpenAI-compatible API. |
 | 🔒 **Private** | Your text goes only to the AI you choose, only when you ask. No account, no telemetry, no Paster server. |
@@ -176,13 +176,15 @@ In **Settings → Dictation** you can:
 
 Audio is recorded in memory and sent once, when you finish (maximum 10 minutes). It is never saved to disk.
 
-### Open apps by voice
+### Voice commands
 
-Off by default: turn on **Settings → Dictation → Voice commands → Open apps by voice**. Then, while dictating, say **"open"** and the name of an app: *"open Spotify"*, *"open the calculator"*, *"abre el bloc de notas"*. Paster opens it instead of writing the phrase, and the dictation ends.
+Say **"open"** and the name of an app or website, and Paster opens it: *"open Spotify"*, *"open the calculator"*, *"abre el bloc de notas"*, *"open YouTube"*. Both ways are off by default and are in **Settings → Dictation → Voice commands**:
 
-- It finds every app of the Start menu (classic and Microsoft Store apps), even when the name is heard a little differently. Windows' own apps work in any of Paster's languages: *"bloc de notas"* also finds *Notepad*.
-- Well-known websites (*"open YouTube"*) and any web address (*"open wikipedia.org"*, *"open google dot com"*) open in your browser.
-- A phrase that names no app, like *"open the door when you get home"*, is written as usual.
+- **Always listen for commands:** no shortcut at all, just say it. The microphone is heard by [Vosk](https://alphacephei.com/vosk/), a free speech recognizer that runs **offline on your PC**: your voice is not sent anywhere and no tokens are spent. Choose the language you speak (Spanish, English, Portuguese, French, German or Italian); the first time, Paster downloads it once (about 90 MB, each file checked against a fixed SHA-256). A short note at the bottom of the screen says what it opens. Ordinary talk is ignored. The tray menu turns listening on and off, and it pauses while you dictate.
+- **Help with names it doesn't know** (optional, off): the offline model may miss some brand names. With this on, only that one command is sent to your dictation service.
+- **Also while dictating:** a dictated "open …" opens the app instead of being written, and the dictation ends.
+
+It finds every app of the Start menu (classic and Microsoft Store apps), even when the name is heard a little differently. Windows' own apps work in any of Paster's languages: *"bloc de notas"* also finds *Notepad*. Well-known websites (*"open YouTube"*) and any web address (*"open wikipedia.org"*, *"open google dot com"*) open in your browser. A phrase that names no app, like *"open the door when you get home"*, opens nothing.
 
 ## Hand control
 
@@ -197,7 +199,8 @@ Move the mouse with your hand in front of the webcam. **Off by default**: turn i
 | Raise index and middle finger (a "V") and move up or down | Scroll |
 
 - **Ctrl+Alt+H** (or the tray menu) turns the camera on and off. The camera is only on while you use it.
-- A small preview in the corner shows what the camera sees and your hand. Clicks go through it.
+- A small preview in the corner shows what the camera sees and your hand. Clicks go through it. You can turn it off at any time, also while the camera is on.
+- A glowing ring follows the pointer: violet-cyan while moving, smaller and amber while clicking or dragging, with arrows while scrolling (it can be turned off).
 - You choose the camera and how far you move your hand to cross the screen.
 - **Private:** the images are processed on your PC and never sent anywhere.
 - The first time, Paster downloads about 17 MB once: Microsoft's [ONNX Runtime](https://onnxruntime.ai) engine (only its Windows DLL, from the official NuGet package) and Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe) hand models (from the [OpenCV model zoo](https://huggingface.co/opencv)). Each file is checked against a fixed SHA-256 before it is used. This keeps the installer small for everyone who never uses the camera.
@@ -253,6 +256,7 @@ Paster has **no server of its own, no account and no telemetry**. It only connec
 | You sign in with ChatGPT | `auth.openai.com` in your browser. Paster receives the result on `http://localhost:1455`, only during sign-in. | Standard OAuth sign-in. Paster never sees your password. |
 | Checking for updates | `api.github.com` and `github.com` | Nothing personal: a normal request for the latest release |
 | Turning on the hand cursor, once | `api.nuget.org` and `huggingface.co` | Nothing: it only downloads ONNX Runtime and the hand models |
+| Turning on "Always listen for commands", once | `api.nuget.org` and `alphacephei.com` | Nothing: it only downloads Vosk and the model of your language |
 | Installing, only if .NET 10 is missing | `aka.ms` / Microsoft's servers | Nothing: it only downloads the official runtime |
 
 Nothing is sent in the background. If you use **Ollama**, your text never leaves your PC. The **camera images** of the hand cursor never leave your PC.
@@ -264,6 +268,7 @@ Nothing is sent in the background. If you use **Ollama**, your text never leaves
 | `%APPDATA%\Paster\config.json` | Your settings. API keys and ChatGPT tokens are **encrypted with Windows DPAPI**: only your Windows user on this PC can decrypt them. |
 | `%APPDATA%\Paster\paster.log` | Errors and events (started, update downloaded…). It **never** contains your text, your audio or your keys. Limited to 512 KB. |
 | `%LOCALAPPDATA%\Paster\hand\` | Only if you turned on the hand cursor: ONNX Runtime and the two hand models (about 28 MB). |
+| `%LOCALAPPDATA%\Paster\voice\` | Only if you turned on "Always listen for commands": the Vosk engine and the model of your language (about 110 MB). |
 
 Paster doesn't keep a history of your texts or recordings.
 
@@ -414,6 +419,8 @@ Paster.exe --demo-update            # update window
 PasterSetup.exe /preview=done       # installer pages: working | done | error
 Paster.exe --demo-open out.txt "open notepad" "open youtube"   # what each phrase would open (opens nothing)
 Paster.exe --demo-hand photo.jpg out.png                       # the hand cursor's preview for a photo
+Paster.exe --demo-listen es out.txt a.wav b.wav              # what the offline listener hears in 16 kHz WAVs, and what it would open
+Paster.exe --demo-glow out.png                               # the pointer glow of the hand cursor
 Paster.exe --demo-gestures point.jpg v.jpg out.txt            # a scripted gesture sequence, mouse actions written to a file
 ```
 
@@ -438,5 +445,6 @@ Add `PASTER/Lang/<code>.json` (copy an existing one), register the code in `L.Su
 - Icons: [Reicon](https://reicon.dev) (MIT). Provider logos: [Simple Icons](https://simpleicons.org) (CC0).
 - Audio capture: [NAudio](https://github.com/naudio/NAudio) (MIT).
 - Hand cursor: [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and the [MediaPipe](https://github.com/google-ai-edge/mediapipe) palm and hand landmark models (Apache 2.0) in the ONNX versions of the [OpenCV model zoo](https://github.com/opencv/opencv_zoo).
+- Voice commands: [Vosk](https://github.com/alphacep/vosk-api) and its small models (Apache 2.0).
 
 Made with ♥ by David RT.

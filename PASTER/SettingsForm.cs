@@ -29,6 +29,10 @@ class SettingsForm : Form
     /// <summary>The hand cursor, so this page can start and stop it.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public HandCursor? Hand { get; set; }
+    public VoiceListener? Voice { get; set; }
+    Action? voiceRunning;
+    Action<string>? voiceFailed;
+    CancellationTokenSource? voiceDownload;
     Action? handRunning;
     Action<string, CameraProblem>? handFailed;
     CancellationTokenSource? handDownload;
@@ -85,6 +89,7 @@ class SettingsForm : Form
         cfg.Provider = currentProvider;
         cfg.Prompts.RemoveAll(p => string.IsNullOrWhiteSpace(p.Name) && string.IsNullOrWhiteSpace(p.Instruction));
         loginCts?.Cancel();
+        voiceDownload?.Cancel();
         handDownload?.Cancel();
         cfg.Save();
         base.OnFormClosing(e);
@@ -129,6 +134,12 @@ class SettingsForm : Form
             if (handFailed != null) Hand.Failed -= handFailed;
         }
         handRunning = null; handFailed = null;
+        if (Voice != null)
+        {
+            if (voiceRunning != null) Voice.RunningChanged -= voiceRunning;
+            if (voiceFailed != null) Voice.Failed -= voiceFailed;
+        }
+        voiceRunning = null; voiceFailed = null;
     }
 
     void ShowPage(int p)
@@ -837,14 +848,81 @@ class SettingsForm : Form
         AddCard(after);
 
         var voice = new Card(CW);
-        voice.Heading(L.T("Voice commands", "Comandos de voz"));
-        var tApps = voice.Add(new Toggle(L.T("Open apps by voice", "Abrir aplicaciones con la voz"),
-            L.T("Say “open” and the name of an app while dictating.", "Di «abre» y el nombre de una aplicación mientras dictas."), d.OpenApps), Ui.S(52), Ui.S(8));
+        voice.Heading(L.T("Voice commands", "Comandos de voz"),
+            L.T("Say “open” and the name of an app or website: “open Spotify”, “abre la calculadora”, “open YouTube”.", "Di «abre» y el nombre de una aplicación o web: «abre Spotify», «abre la calculadora», «abre YouTube»."));
+        var v = cfg.Voice;
+        voice.Caption(L.T("Language you give commands in", "Idioma en el que das las órdenes"));
+        var langCodes = new[] { "", "es", "en", "pt", "fr", "de", "it" };
+        string auto = L.NativeName(VoiceAssets.Resolve(cfg.Dictation.Language));
+        var langNames = new List<string> { L.F("Automatic · {0}", "Automático · {0}", auto), "Español", "English", "Português", "Français", "Deutsch", "Italiano" };
+        var vLang = voice.Add(new InputBox("", "mic") { Suggestions = langNames, PickOnly = true }, Ui.S(40), Ui.S(10), 0, Ui.S(300));
+        var tListen = voice.Add(new Toggle(L.T("Always listen for commands", "Escuchar siempre los comandos"),
+            L.T("No shortcut needed: just say it. Recognized offline on this PC; your voice is not sent anywhere.", "Sin atajo: basta con decirlo. Se reconoce sin conexión en este PC; tu voz no se envía a ningún sitio."), v.Listen), Ui.S(52), Ui.S(8));
+        var vStatus = voice.Add(Ui.Lbl("", Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(38), Ui.S(8));
+        vLang.Text = langNames[Math.Max(0, Array.IndexOf(langCodes, v.Language))];
+        var tCloud = voice.Add(new Toggle(L.T("Help with names it doesn't know", "Ayuda con nombres que no conoce"),
+            L.T("For brand names it misses, only that one command is sent to your dictation service.", "Si no entiende una marca, solo esa orden se envía a tu servicio de dictado."), v.CloudHelp), Ui.S(52), Ui.S(6));
+        tCloud.CheckedChanged += () => v.CloudHelp = tCloud.Checked;
+        var tApps = voice.Add(new Toggle(L.T("Also while dictating", "También mientras dictas"),
+            L.T("A dictated “open …” opens the app instead of being written.", "Un «abre …» dictado abre la aplicación en lugar de escribirse."), d.OpenApps), Ui.S(52), 0);
         tApps.CheckedChanged += () => { d.OpenApps = tApps.Checked; if (d.OpenApps) AppLauncher.Warm(); };
-        AddPara(voice, L.T("Examples: “open Spotify”, “open the calculator”, “open YouTube”, “open wikipedia.org”. Paster opens it instead of writing the phrase and ends the dictation. Phrases that name no app are written as usual.",
-                           "Ejemplos: «abre Spotify», «abre la calculadora», «abre YouTube», «abre wikipedia.org». Paster lo abre en lugar de escribir la frase y termina el dictado. Las frases que no nombran ninguna aplicación se escriben como siempre."),
-            voice.Width - 2 * voice.Pad, Ui.F(9f), Ui.Muted, 0);
         AddCard(voice);
+
+        string? vProblem = null;
+        void VRefresh()
+        {
+            if (vStatus.IsDisposed) return;
+            if (voiceDownload != null) return;   // the download writes its own progress
+            string lang = VoiceAssets.For(cfg);
+            bool running = Voice?.Running == true;
+            vStatus.ForeColor = vProblem != null ? Ui.Danger : running ? Ui.AccentFg : Ui.Muted;
+            vStatus.Text = vProblem != null ? "✗ " + vProblem
+                : running ? L.T("● Listening. Say “open” and an app's name.", "● Escuchando. Di «abre» y el nombre de una aplicación.")
+                : !VoiceAssets.Ready(lang) ? L.F("Needs a one-time download of about {0} MB (the free Vosk speech recognizer).", "Necesita una descarga única de unos {0} MB (el reconocedor de voz gratuito Vosk).", VoiceAssets.MegabytesToGet(lang))
+                : v.Listen ? L.T("Starting…", "Iniciando…")
+                : L.T("Off.", "Desactivado.");
+        }
+        async Task VSync()
+        {
+            vProblem = null;
+            string lang = VoiceAssets.For(cfg);
+            if (v.Listen && !VoiceAssets.Ready(lang) && voiceDownload == null)
+            {
+                voiceDownload = new CancellationTokenSource();
+                vStatus.ForeColor = Ui.Muted; vStatus.Text = L.T("Downloading… 0%", "Descargando… 0%");
+                try
+                {
+                    await VoiceAssets.EnsureAsync(lang, p => BeginInvoke(() =>
+                    {
+                        if (!vStatus.IsDisposed && voiceDownload != null) vStatus.Text = L.F("Downloading… {0}%", "Descargando… {0}%", (int)(p * 100));
+                    }), voiceDownload.Token);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { Log.Error("voice download", ex); vProblem = L.T("Download failed: ", "La descarga falló: ") + ex.Message; }
+                finally { voiceDownload = null; }
+                if (IsDisposed) return;
+                if (lang != VoiceAssets.For(cfg)) { await VSync(); return; }   // the language changed meanwhile
+            }
+            Voice?.Sync();
+            VRefresh();
+        }
+        tListen.CheckedChanged += async () => { v.Listen = tListen.Checked; if (!v.Listen) voiceDownload?.Cancel(); await VSync(); };
+        vLang.Box.TextChanged += async (_, _) =>
+        {
+            int i = langNames.IndexOf(vLang.Text);
+            if (i < 0 || langCodes[i] == v.Language) return;
+            voiceDownload?.Cancel();
+            v.Language = langCodes[i];
+            await VSync();
+        };
+        if (Voice != null)
+        {
+            voiceRunning = () => BeginInvoke(VRefresh);
+            voiceFailed = msg => BeginInvoke(() => { vProblem = msg; VRefresh(); });
+            Voice.RunningChanged += voiceRunning;
+            Voice.Failed += voiceFailed;
+        }
+        VRefresh();
     }
 
     // ------------------------------------------------------------ Hand page
@@ -948,7 +1026,7 @@ class SettingsForm : Form
         Refresh();
 
         var cam = new Card(CW);
-        cam.Heading(L.T("Camera", "Cámara"), L.T("Changes apply the next time the hand cursor starts.", "Los cambios se aplican la próxima vez que se inicie."));
+        cam.Heading(L.T("Camera", "Cámara"), L.T("The camera and reach apply the next time the hand cursor starts.", "La cámara y el alcance se aplican la próxima vez que se inicie."));
         List<string> cams;
         try { cams = Camera.List(); }
         catch (Exception ex) { Log.Error("list cameras", ex); cams = new(); }
@@ -966,8 +1044,11 @@ class SettingsForm : Form
             Math.Clamp(h.Reach, 0, 2)), Ui.S(36), Ui.S(12), 0, Ui.S(460));
         reach.Changed += () => h.Reach = reach.Selected;
         var tPrev = cam.Add(new Toggle(L.T("Camera preview", "Vista de la cámara"),
-            L.T("A small window in the corner shows your hand. Clicks go through it.", "Una ventanita en la esquina muestra tu mano. Los clics la atraviesan."), h.Preview), Ui.S(52), 0);
-        tPrev.CheckedChanged += () => h.Preview = tPrev.Checked;
+            L.T("A small window in the corner shows your hand. Clicks go through it.", "Una ventanita en la esquina muestra tu mano. Los clics la atraviesan."), h.Preview), Ui.S(52), Ui.S(6));
+        tPrev.CheckedChanged += () => { h.Preview = tPrev.Checked; Hand?.SetPreview(h.Preview); };
+        var tGlow = cam.Add(new Toggle(L.T("Glow around the pointer", "Brillo alrededor del puntero"),
+            L.T("A ring follows the pointer; it shrinks and turns amber when you click.", "Un anillo sigue al puntero; se encoge y se vuelve ámbar al hacer clic."), h.Effect), Ui.S(52), 0);
+        tGlow.CheckedChanged += () => { h.Effect = tGlow.Checked; Hand?.SetEffect(h.Effect); };
         AddCard(cam);
 
         var how = new Card(CW);

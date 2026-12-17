@@ -45,6 +45,48 @@ static class Program
                 File.WriteAllText(args[1], AppLauncher.Explain(args.Skip(2)).GetAwaiter().GetResult());
                 return;
             }
+            if (args[0] == "--demo-listen-live" && args.Length > 3)
+            {
+                // --demo-listen-live <lang> <out.txt> <a.wav> …: the real listener on the real microphone while the WAVs play aloud (apps are opened!)
+                var log = new System.Text.StringBuilder();
+                var form = new Form { ShowInTaskbar = false, Opacity = 0, Size = new Size(1, 1) };
+                form.Shown += async (_, _) =>
+                {
+                    cfg.Voice.Listen = true; cfg.Voice.Language = args[1];
+                    var vl = new VoiceListener(cfg, SynchronizationContext.Current!);
+                    vl.Said += s => log.AppendLine("said: " + s);
+                    vl.Failed += s => log.AppendLine("failed: " + s);
+                    vl.Sync();
+                    log.AppendLine($"running={vl.Running} lang={vl.Language}");
+                    await Task.Delay(2500);
+                    foreach (var w in args.Skip(3))
+                    {
+                        log.AppendLine("play " + Path.GetFileName(w));
+                        using (var sp = new System.Media.SoundPlayer(w)) await Task.Run(sp.PlaySync);
+                        await Task.Delay(3000);
+                    }
+                    vl.Stop();
+                    File.WriteAllText(args[2], log.ToString());
+                    form.Close();
+                };
+                Application.Run(form);
+                return;
+            }
+            if (args[0] == "--demo-glow" && args.Length > 1)
+            {
+                // --demo-glow <out.png>: the hand pointer glow in each look (move, press, scroll, ripple)
+                HandGlow.SaveSamples(args[1]);
+                return;
+            }
+            if (args[0] == "--demo-listen" && args.Length > 3)
+            {
+                // --demo-listen <lang> <out.txt> <a.wav> …: what the always-on listener hears in 16 kHz WAVs (nothing is opened)
+                VoiceAssets.EnsureAsync(args[1], null, CancellationToken.None).GetAwaiter().GetResult();
+                var sb = new System.Text.StringBuilder();
+                foreach (var w in args.Skip(3)) sb.Append(VoiceListener.ExplainFile(args[1], w).GetAwaiter().GetResult());
+                File.WriteAllText(args[2], sb.ToString());
+                return;
+            }
             if (args[0] == "--demo-hand" && args.Length > 2)
             {
                 // --demo-hand <photo> <out.png> [mode]: the hand cursor's preview for a photo (models must be downloaded)

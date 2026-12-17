@@ -50,7 +50,7 @@
 | 🎙️ **Escribir mientras hablas** | El dictado escribe cada frase donde está el cursor cuando haces una pausa; Enter, el atajo o un silencio largo terminan. |
 | 🪄 **Corrección silenciosa** | Opcional: el atajo corrige el texto seleccionado y lo reemplaza solo, sin abrir ninguna ventana. |
 | 🎙️ **Dictado por voz con GPT** | Hablas y el texto aparece donde está el cursor, si quieres mejorado por la IA. |
-| 🗣️ **Abrir aplicaciones con la voz** | Opcional: di «abre Spotify» mientras dictas y Paster la abre. También webs. |
+| 🗣️ **Comandos de voz** | Opcional: di «abre Spotify» y Paster la abre, sin pulsar nada. Reconocido sin conexión, en 6 idiomas. |
 | ✋ **Tu mano como ratón** | Opcional: mueve el puntero con la mano delante de la webcam; junta los dedos para hacer clic. Todo ocurre en tu PC. |
 | 🤖 **La IA que ya tienes** | Tu plan ChatGPT Plus/Pro (sin clave API), OpenAI, Claude, OpenRouter, Ollama en local o cualquier API compatible con OpenAI. |
 | 🔒 **Privado** | Tu texto va solo a la IA que eliges y solo cuando lo pides. Sin cuenta, sin telemetría, sin servidor de Paster. |
@@ -184,13 +184,15 @@ En **Configuración → Dictado** puedes:
 
 **Sobre la grabación:** el audio se graba en memoria y se envía una sola vez, al terminar. Cada grabación dura como máximo 10 minutos y nunca se guarda en el disco.
 
-### Abrir aplicaciones con la voz
+### Comandos de voz
 
-Viene desactivado: actívalo en **Configuración → Dictado → Comandos de voz → Abrir aplicaciones con la voz**. Después, mientras dictas, di **«abre»** y el nombre de una aplicación: *«abre Spotify»*, *«abre la calculadora»*, *«abre el bloc de notas»*. Paster la abre en lugar de escribir la frase, y el dictado termina.
+Di **«abre»** y el nombre de una aplicación o web, y Paster la abre: *«abre Spotify»*, *«abre la calculadora»*, *«abre el bloc de notas»*, *«abre YouTube»*. Las dos formas vienen desactivadas y están en **Configuración → Dictado → Comandos de voz**:
 
-- Encuentra todas las aplicaciones del menú Inicio (las clásicas y las de Microsoft Store), aunque el nombre se oiga un poco distinto. Las de Windows funcionan en cualquiera de los idiomas de Paster: *«bloc de notas»* también encuentra *Notepad*.
-- Las webs conocidas (*«abre YouTube»*) y cualquier dirección web (*«abre wikipedia.org»*, *«abre google punto com»*) se abren en tu navegador.
-- Una frase que no nombra ninguna aplicación, como *«abre la puerta cuando llegues»*, se escribe como siempre.
+- **Escuchar siempre los comandos:** sin ningún atajo, basta con decirlo. El micrófono lo escucha [Vosk](https://alphacephei.com/vosk/), un reconocedor de voz gratuito que funciona **sin conexión en tu PC**: tu voz no se envía a ningún sitio y no se gastan tokens. Elige el idioma en que hablas (español, inglés, portugués, francés, alemán o italiano); la primera vez, Paster lo descarga una sola vez (unos 90 MB, cada archivo comprobado con un SHA-256 fijo). Un aviso breve abajo en la pantalla dice qué abre. Las conversaciones normales se ignoran. El menú de la bandeja activa y desactiva la escucha, y se pausa mientras dictas.
+- **Ayuda con nombres que no conoce** (opcional, desactivada): el modelo sin conexión puede no entender algunas marcas. Si la activas, solo esa orden se envía a tu servicio de dictado.
+- **También mientras dictas:** un «abre …» dictado abre la aplicación en lugar de escribirse, y el dictado termina.
+
+Encuentra todas las aplicaciones del menú Inicio (las clásicas y las de Microsoft Store), aunque el nombre se oiga un poco distinto. Las de Windows funcionan en cualquiera de los idiomas de Paster: *«bloc de notas»* también encuentra *Notepad*. Las webs conocidas (*«abre YouTube»*) y cualquier dirección web (*«abre wikipedia.org»*, *«abre google punto com»*) se abren en tu navegador. Una frase que no nombra ninguna aplicación, como *«abre la puerta cuando llegues»*, no abre nada.
 
 ## Control con la mano
 
@@ -205,7 +207,8 @@ Mueve el ratón con la mano delante de la webcam. **Viene desactivado**: actíva
 | Levanta el índice y el corazón (una «V») y mueve la mano arriba o abajo | Desplazar |
 
 - **Ctrl+Alt+H** (o el menú de la bandeja) enciende y apaga la cámara. La cámara solo está encendida mientras la usas.
-- Una pequeña vista en la esquina muestra lo que ve la cámara y tu mano. Los clics la atraviesan.
+- Una pequeña vista en la esquina muestra lo que ve la cámara y tu mano. Los clics la atraviesan. Puedes quitarla en cualquier momento, también con la cámara encendida.
+- Un anillo brillante sigue al puntero: violeta y cian al moverlo, más pequeño y ámbar al hacer clic o arrastrar, con flechas al desplazar (se puede desactivar).
 - Eliges la cámara y cuánto mueves la mano para cruzar la pantalla.
 - **Privado:** las imágenes se procesan en tu PC y nunca se envían a ningún sitio.
 - La primera vez, Paster descarga unos 17 MB una sola vez: el motor [ONNX Runtime](https://onnxruntime.ai) de Microsoft (solo su DLL de Windows, del paquete oficial de NuGet) y los modelos de mano [MediaPipe](https://github.com/google-ai-edge/mediapipe) de Google (del [OpenCV model zoo](https://huggingface.co/opencv)). Cada archivo se comprueba con un SHA-256 fijo antes de usarlo. Así el instalador sigue siendo pequeño para quien nunca usa la cámara.
@@ -263,6 +266,7 @@ Paster **no tiene servidor propio, ni cuenta, ni telemetría**. Solo se conecta 
 | Inicias sesión con ChatGPT | `auth.openai.com`, en tu navegador. Paster recibe el resultado en `http://localhost:1455` solo durante el inicio de sesión. | Inicio de sesión OAuth estándar. Paster nunca ve tu contraseña. |
 | Busca actualizaciones | `api.github.com` y `github.com` | Nada personal: una consulta normal de la última versión |
 | Activas el cursor con la mano, una vez | `api.nuget.org` y `huggingface.co` | Nada: solo descarga ONNX Runtime y los modelos de mano |
+| Activas «Escuchar siempre los comandos», una vez | `api.nuget.org` y `alphacephei.com` | Nada: solo descarga Vosk y el modelo de tu idioma |
 | Instalación, solo si falta .NET 10 | `aka.ms` y servidores de Microsoft | Nada: solo descarga el runtime oficial |
 
 No envía nada en segundo plano. Con **Ollama**, tu texto no sale nunca de tu PC. Las **imágenes de la cámara** del cursor con la mano nunca salen de tu PC.
@@ -274,6 +278,7 @@ No envía nada en segundo plano. Con **Ollama**, tu texto no sale nunca de tu PC
 | `%APPDATA%\Paster\config.json` | Tu configuración. Las claves API y la sesión de ChatGPT van **cifradas con DPAPI de Windows**: solo tu usuario de Windows, en este PC, puede descifrarlas. |
 | `%APPDATA%\Paster\paster.log` | Errores y eventos (arranque, actualización descargada…). **Nunca** contiene tu texto, tu audio ni tus claves. Máximo 512 KB. |
 | `%LOCALAPPDATA%\Paster\hand\` | Solo si activaste el cursor con la mano: ONNX Runtime y los dos modelos de mano (unos 28 MB). |
+| `%LOCALAPPDATA%\Paster\voice\` | Solo si activaste «Escuchar siempre los comandos»: el motor Vosk y el modelo de tu idioma (unos 110 MB). |
 
 Paster no guarda historial de tus textos ni de tus grabaciones.
 
@@ -438,6 +443,8 @@ Paster.exe --demo-update            # ventana de actualización
 PasterSetup.exe /preview=done       # páginas del instalador: working | done | error
 Paster.exe --demo-open out.txt "abre la calculadora" "abre youtube"   # qué abriría cada frase (no abre nada)
 Paster.exe --demo-hand foto.jpg out.png                          # la vista previa del cursor con la mano para una foto
+Paster.exe --demo-listen es out.txt a.wav b.wav                 # lo que oye la escucha sin conexión en WAV de 16 kHz, y qué abriría
+Paster.exe --demo-glow out.png                                  # el brillo del puntero del cursor con la mano
 Paster.exe --demo-gestures señala.jpg v.jpg out.txt              # una secuencia de gestos; las acciones del ratón van a un archivo
 ```
 
@@ -465,5 +472,6 @@ Hay más detalles en [docs/RELEASING.md](docs/RELEASING.md).
 - **Logos de proveedores:** [Simple Icons](https://simpleicons.org) (CC0).
 - **Captura de audio:** [NAudio](https://github.com/naudio/NAudio) (MIT).
 - **Cursor con la mano:** [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) y los modelos de palma y puntos de la mano de [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0), en las versiones ONNX del [OpenCV model zoo](https://github.com/opencv/opencv_zoo).
+- **Comandos de voz:** [Vosk](https://github.com/alphacep/vosk-api) y sus modelos pequeños (Apache 2.0).
 
 Hecho con ♥ por David RT.

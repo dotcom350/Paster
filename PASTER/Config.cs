@@ -69,6 +69,18 @@ public class HandSettings
     public bool Preview { get; set; } = true;
     /// <summary>0 = short hand movements cover the screen, 1 = normal, 2 = wide movements (more precise).</summary>
     public int Reach { get; set; } = 1;
+    /// <summary>A glowing ring around the pointer while the hand moves it.</summary>
+    public bool Effect { get; set; } = true;
+}
+
+public class VoiceSettings
+{
+    /// <summary>Listen all the time for "open …" commands, recognized offline on this PC.</summary>
+    public bool Listen { get; set; } = false;
+    /// <summary>Language of the offline recognizer, or "" for the language of Paster.</summary>
+    public string Language { get; set; } = "";
+    /// <summary>When the offline recognizer does not know an app name, send only that phrase to the dictation service.</summary>
+    public bool CloudHelp { get; set; } = false;
 }
 
 public class AppConfig
@@ -96,6 +108,7 @@ public class AppConfig
     public List<PromptItem> Prompts { get; set; } = DefaultPrompts();
     public DictationSettings Dictation { get; set; } = new();
     public HandSettings Hand { get; set; } = new();
+    public VoiceSettings Voice { get; set; } = new();
     /// <summary>"notify" (ask), "auto" (download and install by itself) or "off".</summary>
     public string UpdateMode { get; set; } = "notify";
     public string SkippedVersion { get; set; } = "";

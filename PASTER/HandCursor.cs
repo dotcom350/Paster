@@ -17,7 +17,9 @@ sealed class HandCursor : IDisposable
     readonly SynchronizationContext ui;
     Thread? thread;
     volatile bool stopping;
-    HandPreview? preview;
+    volatile HandPreview? preview;
+    volatile HandMouse? live;
+    HandGlow? glow;
 
     public bool Running => thread != null;
     /// <summary>Started or stopped (also when the camera fails).</summary>
@@ -31,11 +33,11 @@ sealed class HandCursor : IDisposable
     {
         if (thread != null) return;
         stopping = false;
-        if (cfg.Hand.Preview) { preview = new HandPreview(cfg); preview.Show(); }
-        var p = preview;
-        var t = new Thread(() => Run(p)) { IsBackground = true, Name = "Paster hand" };
+        var t = new Thread(Run) { IsBackground = true, Name = "Paster hand" };
         thread = t;
         t.Start();
+        SetPreview(cfg.Hand.Preview);
+        SetEffect(cfg.Hand.Effect);
         Log.Info("hand: start");
         RunningChanged?.Invoke();
     }
@@ -55,16 +57,32 @@ sealed class HandCursor : IDisposable
         if (thread != t) return;
         thread = null;
         preview?.Close(); preview = null;
+        glow?.Close(); glow = null;
         Log.Info("hand: stop");
         RunningChanged?.Invoke();
     }
 
     public void Dispose() => Stop();
 
-    void Run(HandPreview? view)
+    /// <summary>Shows or hides the camera picture while running.</summary>
+    public void SetPreview(bool on)
+    {
+        if (on && Running && preview == null) { var p = new HandPreview(cfg); p.Show(); preview = p; }
+        else if (!on && preview != null) { var p = preview; preview = null; p.Close(); }
+    }
+
+    /// <summary>Shows or hides the glow around the pointer while running.</summary>
+    public void SetEffect(bool on)
+    {
+        if (on && Running && glow == null) glow = new HandGlow(() => live);
+        else if (!on && glow != null) { glow.Close(); glow = null; }
+    }
+
+    void Run()
     {
         var me = Thread.CurrentThread;
         var mouse = new HandMouse(cfg.Hand.Reach);
+        live = mouse;
         try
         {
             HandAssets.UseDownloadedRuntime();
@@ -80,6 +98,7 @@ sealed class HandCursor : IDisposable
                 var hand = tracker.Process(frame);
                 if (stopping) break;
                 mouse.Update(hand, frame.Width, frame.Height, clock.Elapsed.TotalSeconds);
+                var view = preview;
                 if (view != null && clock.ElapsedMilliseconds - lastView >= 66)   // the preview at ~15 fps is plenty
                 {
                     lastView = clock.ElapsedMilliseconds;
@@ -92,6 +111,7 @@ sealed class HandCursor : IDisposable
         finally
         {
             mouse.ReleaseAll();
+            live = null;
             ui.Post(_ => Ended(me), null);
         }
 
@@ -214,7 +234,9 @@ sealed class HandMouse(int reach)
     public List<string>? Record { get; set; }
 
     void MoveTo(Point p) { if (Record != null) Record.Add($"move {p.X},{p.Y}"); else Native.SetCursorPos(p.X, p.Y); }
-    void Button(bool left, bool down) { if (Record != null) Record.Add($"{(left ? "left" : "right")} {(down ? "down" : "up")}"); else Native.MouseButton(left, down); }
+    /// <summary>Button presses so far (the pointer glow ripples on each).</summary>
+    public int Presses;
+    void Button(bool left, bool down) { if (down) Presses++; if (Record != null) Record.Add($"{(left ? "left" : "right")} {(down ? "down" : "up")}"); else Native.MouseButton(left, down); }
     void Wheel(int amount) { if (Record != null) Record.Add($"wheel {amount}"); else Native.MouseWheel(amount); }
 }
 
@@ -372,4 +394,149 @@ sealed class HandPreview : Form
         }
         return bmp;
     }
+}
+
+/// <summary>
+/// A soft glowing ring that follows the pointer while the hand moves it: violet-cyan while moving,
+/// smaller and amber while pressing or dragging, arrows while scrolling, and a ripple on every press.
+/// Click-through, never activated; it fades away while no hand is seen.
+/// </summary>
+sealed class HandGlow : Form
+{
+    readonly Func<HandMouse?> source;
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
+    readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    readonly int size = Ui.S(110);
+    float alpha, radius = Ui.S(16), press;
+    int presses = -1;
+    double rippleAt = -1, last;
+    bool blank;
+
+    static readonly Color Violet = Color.FromArgb(0x8B, 0x5C, 0xF6), Cyan = Color.FromArgb(0x22, 0xD3, 0xEE), Amber = Color.FromArgb(0xF5, 0x9E, 0x0B);
+
+    public HandGlow(Func<HandMouse?> source)
+    {
+        this.source = source;
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+        Bounds = new Rectangle(-size * 2, -size * 2, size, size);
+        timer.Tick += (_, _) => Frame();
+        Show();
+        timer.Start();
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000 | 0x8;   // layered, click-through, tool window, no activate, topmost
+            return cp;
+        }
+    }
+
+    void Frame()
+    {
+        if (IsDisposed) return;
+        double now = clock.Elapsed.TotalSeconds, dt = Math.Clamp(now - last, 0, 0.1);
+        last = now;
+        var m = source();
+        var mode = m?.Mode ?? HandMouse.Modes.None;
+        if (m != null)
+        {
+            if (presses >= 0 && m.Presses != presses) rippleAt = now;
+            presses = m.Presses;
+        }
+        bool pressing = mode is HandMouse.Modes.Press or HandMouse.Modes.Drag;
+        float k = (float)(1 - Math.Exp(-dt * 14));   // smooth easing toward the targets
+        alpha += ((mode == HandMouse.Modes.None ? 0 : 1) - alpha) * k;
+        radius += ((pressing ? Ui.S(10) : Ui.S(16)) - radius) * k;
+        press += ((pressing ? 1 : 0) - press) * k;
+        bool rippling = rippleAt >= 0 && now - rippleAt < 0.45;
+        if (alpha < 0.02 && !rippling)
+        {
+            if (!blank) { using var empty = new Bitmap(size, size, PixelFormat.Format32bppPArgb); Native.ShowLayered(Handle, empty, Left, Top); blank = true; }
+            return;
+        }
+        blank = false;
+        var p = Cursor.Position;
+        using var bmp = Render(now, mode, rippling ? (float)((now - rippleAt) / 0.45) : -1);
+        Native.ShowLayered(Handle, bmp, p.X - size / 2, p.Y - size / 2);
+        Native.RaiseTopmost(Handle);
+    }
+
+    static Color Mix(Color a, Color b, float t) => Color.FromArgb(
+        (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+
+    static Color A(Color c, float a) => Color.FromArgb(Math.Clamp((int)(a * 255), 0, 255), c);
+
+    /// <param name="ripple">0..1 while a press ripple spreads out, otherwise negative.</param>
+    Bitmap Render(double now, HandMouse.Modes mode, float ripple)
+    {
+        var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Color.Transparent);
+        float c = size / 2f, r = radius;
+        bool scroll = mode == HandMouse.Modes.Scroll;
+        Color a1 = Mix(scroll ? Cyan : Violet, Amber, press), a2 = Mix(Cyan, Amber, press);
+
+        // soft halo
+        for (int i = 4; i >= 1; i--)
+        {
+            float rr = r + i * Ui.S(3);
+            using var pen = new Pen(A(Mix(a1, a2, 0.5f), alpha * 0.07f), Ui.S(4));
+            g.DrawEllipse(pen, c - rr, c - rr, rr * 2, rr * 2);
+        }
+        if (press > 0.05f)
+            using (var fill = new SolidBrush(A(Amber, alpha * 0.22f * press)))
+                g.FillEllipse(fill, c - r, c - r, r * 2, r * 2);
+
+        // the ring: a turning violet → cyan gradient
+        var box = new RectangleF(c - r, c - r, r * 2, r * 2);
+        using (var grad = new LinearGradientBrush(new RectangleF(box.X - 1, box.Y - 1, box.Width + 2, box.Height + 2), A(a1, alpha), A(a2, alpha), (float)(now * 120 % 360)))
+        using (var ring = new Pen(grad, Ui.S(3)))
+            g.DrawEllipse(ring, box);
+
+        if (scroll)
+        {
+            float off = r + Ui.S(9), w = Ui.S(6), bob = (float)Math.Sin(now * 8) * Ui.S(2);
+            using var pen = new Pen(A(Cyan, alpha), (Ui.S(5) / 2f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(pen, new[] { new PointF(c - w, c - off + w / 1.4f - bob), new PointF(c, c - off - bob), new PointF(c + w, c - off + w / 1.4f - bob) });
+            g.DrawLines(pen, new[] { new PointF(c - w, c + off - w / 1.4f + bob), new PointF(c, c + off + bob), new PointF(c + w, c + off - w / 1.4f + bob) });
+        }
+
+        if (ripple >= 0)
+        {
+            float e = 1 - (1 - ripple) * (1 - ripple), rr = Ui.S(10) + e * (size / 2f - Ui.S(12));
+            using var pen = new Pen(A(Amber, (1 - ripple) * 0.85f), (Ui.S(5) / 2f) * (1 - ripple) + 1);
+            g.DrawEllipse(pen, c - rr, c - rr, rr * 2, rr * 2);
+        }
+        return bmp;
+    }
+
+    /// <summary>Test only: one picture of the glow for each look.</summary>
+    public static void SaveSamples(string file)
+    {
+        var g0 = new HandGlow(() => null) { };
+        g0.timer.Stop();
+        using var sheet = new Bitmap(g0.size * 4, g0.size);
+        using (var sg = Graphics.FromImage(sheet))
+        {
+            sg.Clear(Color.FromArgb(40, 44, 52));
+            var looks = new (HandMouse.Modes mode, float press, float radius, float ripple)[]
+            { (HandMouse.Modes.Move, 0, Ui.S(16), -1), (HandMouse.Modes.Press, 1, Ui.S(10), -1), (HandMouse.Modes.Scroll, 0, Ui.S(16), -1), (HandMouse.Modes.Press, 1, Ui.S(10), 0.35f) };
+            for (int i = 0; i < looks.Length; i++)
+            {
+                g0.alpha = 1; g0.press = looks[i].press; g0.radius = looks[i].radius;
+                using var b = g0.Render(0.4, looks[i].mode, looks[i].ripple);
+                sg.DrawImage(b, i * g0.size, 0);
+            }
+        }
+        g0.Close();
+        sheet.Save(file);
+    }
+
+    protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
 }
