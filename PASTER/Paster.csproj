@@ -28,6 +28,8 @@
     <AppHostDotNetSearch>AppRelative;Global</AppHostDotNetSearch>
     <AppHostRelativeDotNet>runtime</AppHostRelativeDotNet>
     <DebugType>embedded</DebugType>
+    <!-- camera frames (Camera.cs) and the preview picture are copied with pointers -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -36,6 +38,9 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <!-- Hand cursor: only the managed part of ONNX Runtime (~250 KB). Its native engine is downloaded when the user
+         turns the hand cursor on (HandAssets.cs), so the installer stays small for everyone else. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />
     <!-- UI Automation client (System.Windows.Automation), to find replaced text for the sparkle effect.
          It ships in the same Windows Desktop runtime as WinForms: nothing extra to download. -->
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />

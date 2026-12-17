@@ -24,7 +24,14 @@ class SettingsForm : Form
     // Dictation page fields
     InputBox? tbDictKey, tbDictModel, tbImprove;
 
-    const int PageAi = 0, PageActions = 1, PageDictation = 2, PageGeneral = 3, PageAbout = 4;
+    public const int PageAi = 0, PageActions = 1, PageDictation = 2, PageHand = 3, PageGeneral = 4, PageAbout = 5;
+
+    /// <summary>The hand cursor, so this page can start and stop it.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public HandCursor? Hand { get; set; }
+    Action? handRunning;
+    Action<string, CameraProblem>? handFailed;
+    CancellationTokenSource? handDownload;
 
     public event Action? LanguageChanged;
     /// <summary>Raised when "Check for updates" finds a newer version.</summary>
@@ -48,8 +55,8 @@ class SettingsForm : Form
 
         side.Dock = DockStyle.Left; side.Width = Ui.S(232); side.BackColor = Ui.Side;
         side.Paint += PaintSide;
-        string[] glyphs = { Ui.GContact, Ui.GList, "mic", Ui.GSettings, Ui.GInfo };
-        string[] names = { L.T("Account & AI", "Cuenta e IA"), L.T("Actions", "Acciones"), L.T("Dictation", "Dictado"), L.T("General", "General"), L.T("About", "Acerca de") };
+        string[] glyphs = { Ui.GContact, Ui.GList, "mic", "hand", Ui.GSettings, Ui.GInfo };
+        string[] names = { L.T("Account & AI", "Cuenta e IA"), L.T("Actions", "Acciones"), L.T("Dictation", "Dictado"), L.T("Hand control", "Control con la mano"), L.T("General", "General"), L.T("About", "Acerca de") };
         for (int i = 0; i < names.Length; i++)
         {
             int idx = i;
@@ -78,6 +85,7 @@ class SettingsForm : Form
         cfg.Provider = currentProvider;
         cfg.Prompts.RemoveAll(p => string.IsNullOrWhiteSpace(p.Name) && string.IsNullOrWhiteSpace(p.Instruction));
         loginCts?.Cancel();
+        handDownload?.Cancel();
         cfg.Save();
         base.OnFormClosing(e);
     }
@@ -115,6 +123,12 @@ class SettingsForm : Form
         tbModel = tbKey = tbUrl = null; segEffort = null;
         lbPrompts = null; tbName = tbInstr = null; tbPromptKey = null;
         tbDictKey = tbDictModel = tbImprove = null;
+        if (Hand != null)
+        {
+            if (handRunning != null) Hand.RunningChanged -= handRunning;
+            if (handFailed != null) Hand.Failed -= handFailed;
+        }
+        handRunning = null; handFailed = null;
     }
 
     void ShowPage(int p)
@@ -131,6 +145,7 @@ class SettingsForm : Form
             case PageAi: BuildAi(); break;
             case PageActions: BuildActions(); break;
             case PageDictation: BuildDictation(); break;
+            case PageHand: BuildHand(); break;
             case PageGeneral: BuildGeneral(); break;
             default: BuildAbout(); break;
         }
@@ -421,6 +436,8 @@ class SettingsForm : Form
             if (!ReferenceEquals(p, owner) && string.Equals(p.Hotkey, hk, StringComparison.OrdinalIgnoreCase)) { p.Hotkey = ""; lost.Add("«" + p.Name + "»"); }
         if (!ReferenceEquals(cfg.Dictation, owner) && string.Equals(cfg.Dictation.Hotkey, hk, StringComparison.OrdinalIgnoreCase))
         { cfg.Dictation.Hotkey = ""; lost.Add(L.T("Dictation", "Dictado")); }
+        if (!ReferenceEquals(cfg.Hand, owner) && string.Equals(cfg.Hand.Hotkey, hk, StringComparison.OrdinalIgnoreCase))
+        { cfg.Hand.Hotkey = ""; lost.Add(L.T("Hand cursor", "Cursor con la mano")); }
         if (lost.Count == 0) return null;
         lbPrompts?.Invalidate();
         return L.F("{0} was used by {1}; it now works only here.", "{0} lo usaba {1}; ahora solo funciona aquí.", HotkeyText.Display(hk), string.Join(", ", lost));
@@ -818,6 +835,154 @@ class SettingsForm : Form
         tbImprove = after.Add(new InputBox("", "", true), Ui.S(90), 0);
         tbImprove.Text = cfg.ImproveInstruction();
         AddCard(after);
+
+        var voice = new Card(CW);
+        voice.Heading(L.T("Voice commands", "Comandos de voz"));
+        var tApps = voice.Add(new Toggle(L.T("Open apps by voice", "Abrir aplicaciones con la voz"),
+            L.T("Say “open” and the name of an app while dictating.", "Di «abre» y el nombre de una aplicación mientras dictas."), d.OpenApps), Ui.S(52), Ui.S(8));
+        tApps.CheckedChanged += () => { d.OpenApps = tApps.Checked; if (d.OpenApps) AppLauncher.Warm(); };
+        AddPara(voice, L.T("Examples: “open Spotify”, “open the calculator”, “open YouTube”, “open wikipedia.org”. Paster opens it instead of writing the phrase and ends the dictation. Phrases that name no app are written as usual.",
+                           "Ejemplos: «abre Spotify», «abre la calculadora», «abre YouTube», «abre wikipedia.org». Paster lo abre en lugar de escribir la frase y termina el dictado. Las frases que no nombran ninguna aplicación se escriben como siempre."),
+            voice.Width - 2 * voice.Pad, Ui.F(9f), Ui.Muted, 0);
+        AddCard(voice);
+    }
+
+    // ------------------------------------------------------------ Hand page
+    void BuildHand()
+    {
+        var h = cfg.Hand;
+        Title(L.T("Hand control", "Control con la mano"), L.T("Move the mouse with your hand in front of the webcam.", "Mueve el ratón con la mano delante de la webcam."));
+
+        var main = new Card(CW);
+        main.Heading(L.T("Hand cursor", "Cursor con la mano"),
+            L.T("Off by default. The camera only turns on when you start it; the images never leave this PC.", "Desactivado por defecto. La cámara solo se enciende cuando lo inicias; las imágenes nunca salen de este PC."));
+        var tOn = main.Add(new Toggle(L.T("Use my hand as a mouse", "Usar mi mano como ratón"),
+            L.T("Adds the shortcut below and an item to the tray menu.", "Añade el atajo de abajo y una opción al menú de la bandeja."), h.Enabled), Ui.S(52), Ui.S(10));
+        var start = new FlatBtn(L.T("Start", "Iniciar"), FlatBtn.Kinds.Primary, Ui.GPlay);
+        var privacy = new FlatBtn(L.T("Camera permissions", "Permisos de la cámara"), FlatBtn.Kinds.Secondary, Ui.GSettings) { Margin = new Padding(Ui.S(8), 0, 0, 0) };
+        privacy.Click += (_, _) => HandCursor.OpenCameraPrivacySettings();
+        main.Add(Ui.Row(Ui.Surface, start, privacy), Ui.S(36), Ui.S(10));
+        var status = main.Add(Ui.Lbl("", Ui.F(9f), Ui.Muted, ContentAlignment.TopLeft), Ui.S(38), Ui.S(10));
+        main.Caption(L.T("Shortcut · turns the camera on and off · Delete to remove", "Atajo · enciende y apaga la cámara · Supr para quitarlo"));
+        var hk = main.Add(new HotkeyBox(h.Hotkey), Ui.S(40), Ui.S(4), 0, Ui.S(300));
+        var hkNote = main.Add(Ui.Lbl("", Ui.F(9f), Ui.AccentFg, ContentAlignment.TopLeft), Ui.S(20), 0);
+        hk.Changed += k =>
+        {
+            if (IsMainHotkey(k)) { hkNote.Text = MainTakenNote(k); hk.Text = h.Hotkey; return; }
+            hkNote.Text = FreeHotkey(k, h) ?? "";
+            h.Hotkey = k;
+        };
+        AddCard(main);
+
+        string? problem = null;
+        void Refresh()
+        {
+            if (status.IsDisposed) return;
+            bool running = Hand?.Running == true, ready = HandAssets.Ready;
+            start.Text = running ? L.T("Stop", "Detener") : L.T("Start", "Iniciar");
+            start.Glyph = running ? Ui.GStop : Ui.GPlay;
+            start.Enabled = h.Enabled && Hand != null && (ready || running) && handDownload == null;
+            if (handDownload != null) return;   // the download writes its own progress
+            status.ForeColor = problem != null ? Ui.Danger : running ? Ui.AccentFg : Ui.Muted;
+            status.Text = problem != null ? "✗ " + problem
+                : !h.Enabled ? L.T("Turn it on to use it.", "Actívalo para usarlo.")
+                : !ready ? L.F("Needs a one-time download of about {0} MB (Microsoft's ONNX Runtime engine and Google's MediaPipe hand models).",
+                               "Necesita una descarga única de unos {0} MB (el motor ONNX Runtime de Microsoft y los modelos de mano MediaPipe de Google).", HandAssets.MegabytesToGet)
+                : running ? L.T("● The camera is on. Show your hand; pinch thumb and index finger to click.", "● La cámara está encendida. Muestra la mano; junta el pulgar y el índice para hacer clic.")
+                : string.IsNullOrEmpty(h.Hotkey) ? L.T("Ready. Start it here or from the tray menu.", "Listo. Inícialo aquí o desde el menú de la bandeja.")
+                : L.F("Ready. Press {0} anywhere to start or stop it.", "Listo. Pulsa {0} en cualquier sitio para iniciarlo o detenerlo.", HotkeyText.Display(h.Hotkey));
+        }
+
+        async Task Download()
+        {
+            if (handDownload != null || HandAssets.Ready) return;
+            handDownload = new CancellationTokenSource();
+            problem = null;
+            status.ForeColor = Ui.Muted; status.Text = L.T("Downloading… 0%", "Descargando… 0%");
+            Refresh();
+            try
+            {
+                await HandAssets.EnsureAsync(p => BeginInvoke(() =>
+                {
+                    if (!status.IsDisposed && handDownload != null) status.Text = L.F("Downloading… {0}%", "Descargando… {0}%", (int)(p * 100));
+                }), handDownload.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Error("hand download", ex); problem = L.T("Download failed: ", "La descarga falló: ") + ex.Message; }
+            finally { handDownload = null; }
+        }
+
+        start.Click += async (_, _) =>
+        {
+            if (Hand == null) return;
+            problem = null;
+            if (Hand.Running) Hand.Stop();
+            else
+            {
+                if (!HandAssets.Ready) await Download();
+                if (HandAssets.Ready && h.Enabled) Hand.Start();
+            }
+            Refresh();
+        };
+        tOn.CheckedChanged += async () =>
+        {
+            h.Enabled = tOn.Checked;
+            problem = null;
+            HotkeyBox.Commit();   // register (or drop) its shortcut right away
+            if (h.Enabled)
+            {
+                await Download();
+                // turned on: start it, so the user sees it working at once
+                if (HandAssets.Ready && h.Enabled && Hand != null && !Hand.Running && problem == null) Hand.Start();
+            }
+            else { handDownload?.Cancel(); Hand?.Stop(); }
+            Refresh();
+        };
+        if (Hand != null)
+        {
+            handRunning = () => BeginInvoke(Refresh);
+            handFailed = (msg, _) => BeginInvoke(() => { problem = msg; Refresh(); });
+            Hand.RunningChanged += handRunning;
+            Hand.Failed += handFailed;
+        }
+        Refresh();
+
+        var cam = new Card(CW);
+        cam.Heading(L.T("Camera", "Cámara"), L.T("Changes apply the next time the hand cursor starts.", "Los cambios se aplican la próxima vez que se inicie."));
+        List<string> cams;
+        try { cams = Camera.List(); }
+        catch (Exception ex) { Log.Error("list cameras", ex); cams = new(); }
+        if (cams.Count == 0)
+            cam.Add(Ui.Lbl(L.T("No camera found. Connect a webcam to use the hand cursor.", "No se encontró ninguna cámara. Conecta una webcam para usar el cursor con la mano."),
+                Ui.F(9.5f), Ui.Danger, ContentAlignment.TopLeft), Ui.S(22), Ui.S(14));
+        else
+        {
+            var camBox = cam.Add(new InputBox("", "hand") { Suggestions = cams, PickOnly = true }, Ui.S(40), Ui.S(14), 0, Ui.S(420));
+            camBox.Text = cams[Math.Clamp(h.Camera, 0, cams.Count - 1)];
+            camBox.Box.TextChanged += (_, _) => h.Camera = Math.Max(0, cams.IndexOf(camBox.Text));
+        }
+        cam.Caption(L.T("Hand movement that crosses the whole screen", "Movimiento de la mano que cruza toda la pantalla"));
+        var reach = cam.Add(new Segmented(new[] { L.T("Short", "Corto"), L.T("Normal", "Normal"), L.T("Wide · more precise", "Amplio · más preciso") },
+            Math.Clamp(h.Reach, 0, 2)), Ui.S(36), Ui.S(12), 0, Ui.S(460));
+        reach.Changed += () => h.Reach = reach.Selected;
+        var tPrev = cam.Add(new Toggle(L.T("Camera preview", "Vista de la cámara"),
+            L.T("A small window in the corner shows your hand. Clicks go through it.", "Una ventanita en la esquina muestra tu mano. Los clics la atraviesan."), h.Preview), Ui.S(52), 0);
+        tPrev.CheckedChanged += () => h.Preview = tPrev.Checked;
+        AddCard(cam);
+
+        var how = new Card(CW);
+        how.Heading(L.T("Gestures", "Gestos"));
+        var gestures = new (string, string)[]
+        {
+            (L.T("Move", "Mover"), L.T("Move your open hand; the pointer follows the base of your fingers.", "Mueve la mano abierta; el puntero sigue la base de tus dedos.")),
+            (L.T("Click", "Clic"), L.T("Pinch thumb and index finger together, then open them.", "Junta el pulgar y el índice y vuelve a separarlos.")),
+            (L.T("Drag", "Arrastrar"), L.T("Pinch, keep them together while you move the hand, then open.", "Junta los dedos, mantenlos juntos mientras mueves la mano y suelta.")),
+            (L.T("Right click", "Clic derecho"), L.T("Pinch thumb and middle finger.", "Junta el pulgar y el dedo corazón.")),
+            (L.T("Scroll", "Desplazar"), L.T("Raise index and middle finger (a “V”) and move the hand up or down.", "Levanta el índice y el corazón (una «V») y mueve la mano arriba o abajo.")),
+        };
+        int gw = how.Width - 2 * how.Pad;
+        how.Add(new GuideSteps(gestures, true), GuideSteps.Measure(gestures, gw), 0);
+        AddCard(how);
     }
 
     void StoreDictationFields()

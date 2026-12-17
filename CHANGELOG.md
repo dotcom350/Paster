@@ -3,6 +3,21 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.5.0] - 2026-12-17
+
+### New
+- **Open apps by voice** (Settings → Dictation → Voice commands, off by default): while dictating, say "open" and
+  the name of an app ("open Spotify", "abre la calculadora") and Paster opens it instead of writing the phrase.
+  It finds every app of the Start menu, also when the name is heard a little differently; Windows' own apps work
+  in any of Paster's languages ("bloc de notas" finds Notepad). Well-known websites and web addresses
+  ("open YouTube", "open wikipedia.org") open in the browser. Phrases that name no app are written as usual.
+- **Hand control** (new Settings page, off by default): move the mouse with your hand in front of the webcam.
+  Pinch thumb and index finger to click or drag, thumb and middle finger for a right click, and raise two fingers
+  (a "V") to scroll. **Ctrl+Alt+H** or the tray menu turns the camera on and off, and a small preview in the
+  corner shows your hand. The images never leave your PC. The first time it downloads about 17 MB once
+  (Microsoft's ONNX Runtime and Google's MediaPipe hand models), each file checked against a fixed SHA-256, so
+  the installer stays small.
+
 ## [1.4.17] - 2026-12-15
 
 ### Changed

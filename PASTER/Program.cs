@@ -5,7 +5,7 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        // Preview modes (no tray, no hotkeys): Paster.exe --demo-settings 0..3 | --demo-popup [result]
+        // Preview modes (no tray, no hotkeys): Paster.exe --demo-settings 0..5 | --demo-popup [result]
         if (args.Length > 0 && args[0].StartsWith("--demo"))
         {
             ApplicationConfiguration.Initialize();
@@ -37,6 +37,96 @@ static class Program
                     }
                 }
                 bmp.Save(args[1]);
+                return;
+            }
+            if (args[0] == "--demo-open" && args.Length > 2)
+            {
+                // --demo-open <out.txt> "abre la calculadora" "open spotify" …: what each phrase would open (nothing is opened)
+                File.WriteAllText(args[1], AppLauncher.Explain(args.Skip(2)).GetAwaiter().GetResult());
+                return;
+            }
+            if (args[0] == "--demo-hand" && args.Length > 2)
+            {
+                // --demo-hand <photo> <out.png> [mode]: the hand cursor's preview for a photo (models must be downloaded)
+                using var src = new Bitmap(args[1]);
+                var f = new Frame(src.Width, src.Height);
+                for (int y = 0; y < src.Height; y++)
+                    for (int x = 0; x < src.Width; x++)
+                    {
+                        var c = src.GetPixel(x, y); int i = (y * src.Width + x) * 4;
+                        f.Bgra[i] = c.B; f.Bgra[i + 1] = c.G; f.Bgra[i + 2] = c.R; f.Bgra[i + 3] = 255;
+                    }
+                HandAssets.UseDownloadedRuntime();
+                using var tracker = new HandTracker(HandAssets.PalmModel, HandAssets.HandModel);
+                var hand = tracker.Process(f);
+                var mode = args.Length > 3 ? Enum.Parse<HandMouse.Modes>(args[3]) : HandMouse.Modes.Move;
+                using var view = new HandPreview(cfg);
+                using var bmp = view.Render(f, hand, hand == null ? HandMouse.Modes.None : mode);
+                bmp.Save(args[2]);
+                return;
+            }
+            if (args[0] == "--demo-gestures" && args.Length > 3)
+            {
+                // --demo-gestures <pointing photo> <V photo> <out.txt>: a scripted gesture sequence; the mouse actions are written, not done
+                HandAssets.UseDownloadedRuntime();
+                Hand? Detect(string file)
+                {
+                    using var src = new Bitmap(file);
+                    var f = new Frame(src.Width, src.Height);
+                    for (int y = 0; y < src.Height; y++)
+                        for (int x = 0; x < src.Width; x++)
+                        {
+                            var c = src.GetPixel(x, y); int i = (y * src.Width + x) * 4;
+                            f.Bgra[i] = c.B; f.Bgra[i + 1] = c.G; f.Bgra[i + 2] = c.R;
+                        }
+                    using var t = new HandTracker(HandAssets.PalmModel, HandAssets.HandModel);
+                    return t.Process(f);
+                }
+                var point = Detect(args[1])!; var vee = Detect(args[2])!;
+                Hand Moved(Hand h, float dx, float dy, Action<Hand>? change = null)
+                {
+                    var n = new Hand { Score = h.Score };
+                    for (int i = 0; i < 21; i++) n.P[i] = new PointF(h.P[i].X + dx, h.P[i].Y + dy);
+                    change?.Invoke(n);
+                    return n;
+                }
+                var mouse = new HandMouse(1) { Record = new() };
+                var log = new List<string>();
+                double t = 0;
+                void Step(string what, Hand? h)
+                {
+                    int before = mouse.Record!.Count;
+                    mouse.Update(h, 640, 480, t += 1 / 30.0);
+                    log.Add($"{t:0.000} {what,-18} {mouse.Mode,-7} {string.Join(" | ", mouse.Record.Skip(before))}");
+                }
+                for (int i = 0; i < 5; i++) Step("point, moving", Moved(point, 140 - i * 10, 60));
+                for (int i = 0; i < 6; i++) Step("pinch index", Moved(point, 100, 60, n => n.P[8] = new PointF(n.P[4].X + 3, n.P[4].Y)));
+                for (int i = 0; i < 3; i++) Step("open again", Moved(point, 100, 60));
+                for (int i = 0; i < 8; i++) Step("pinch + move", Moved(point, 100 - i * 15, 60, n => n.P[8] = new PointF(n.P[4].X + 3, n.P[4].Y)));
+                for (int i = 0; i < 3; i++) Step("release", Moved(point, -20, 60));
+                for (int i = 0; i < 4; i++) Step("pinch middle", Moved(point, -20, 60, n => { n.P[12] = new PointF(n.P[4].X + 3, n.P[4].Y); n.P[11] = new PointF(n.P[4].X + 3, n.P[4].Y + 25); }));
+                for (int i = 0; i < 2; i++) Step("open again", Moved(point, -20, 60));
+                for (int i = 0; i < 8; i++) Step("V moving up", Moved(vee, 100, 80 - i * 12));
+                for (int i = 0; i < 5; i++) Step("no hand", null);
+                File.WriteAllLines(args[3], log);
+                return;
+            }
+            if (args[0] == "--demo-handstart" && args.Length > 1)
+            {
+                // --demo-handstart <out.txt>: starts the hand cursor for 4 s and writes what happened
+                var lines = new List<string>();
+                var form = new Form { ShowInTaskbar = false, Opacity = 0, Size = new Size(1, 1) };
+                form.Shown += (_, _) =>
+                {
+                    var hc = new HandCursor(cfg, SynchronizationContext.Current!);
+                    hc.RunningChanged += () => lines.Add("running=" + hc.Running);
+                    hc.Failed += (m, p) => lines.Add($"failed {p}: {m}");
+                    hc.Start();
+                    var stop = new System.Windows.Forms.Timer { Interval = 4000 };
+                    stop.Tick += (_, _) => { stop.Stop(); hc.Stop(); lines.Add("stopped, running=" + hc.Running); File.WriteAllLines(args[1], lines); form.Close(); };
+                    stop.Start();
+                };
+                Application.Run(form);
                 return;
             }
             if (args[0] == "--demo-update")

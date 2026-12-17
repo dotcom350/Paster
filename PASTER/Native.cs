@@ -52,6 +52,23 @@ static class Native
 
     static void SendKeys(params INPUT[] inputs) => SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
 
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+
+    const uint INPUT_MOUSE = 0, MOUSEEVENTF_LEFTDOWN = 2, MOUSEEVENTF_LEFTUP = 4, MOUSEEVENTF_RIGHTDOWN = 8, MOUSEEVENTF_RIGHTUP = 0x10, MOUSEEVENTF_WHEEL = 0x800;
+
+    static void SendMouse(uint flags, int data = 0)
+    {
+        var i = new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dwFlags = flags, mouseData = unchecked((uint)data) } } };
+        SendInput(1, new[] { i }, Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>Presses or releases the left or right mouse button where the pointer is.</summary>
+    public static void MouseButton(bool left, bool down) =>
+        SendMouse(left ? (down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP) : (down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP));
+
+    /// <summary>Turns the mouse wheel (120 = one notch; positive scrolls up).</summary>
+    public static void MouseWheel(int amount) => SendMouse(MOUSEEVENTF_WHEEL, amount);
+
     /// <summary>Ctrl + key (e.g. 'C' or 'V').</summary>
     public static void SendCtrl(char key)
     {

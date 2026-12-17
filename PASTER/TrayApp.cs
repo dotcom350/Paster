@@ -7,7 +7,7 @@ class TrayApp : ApplicationContext
 
     /// <summary>Signalled by a second launch of Paster (show settings) and by the installer (quit).</summary>
     public const string ShowEventName = "Paster.Show", QuitEventName = "Paster.Quit";
-    const int DictationHotkeyId = 1000;
+    const int DictationHotkeyId = 1000, HandHotkeyId = 1001;
 
     readonly AppConfig cfg = AppConfig.Load();
     readonly NotifyIcon tray;
@@ -16,6 +16,8 @@ class TrayApp : ApplicationContext
     readonly SynchronizationContext ui;
     readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 5 * 60 * 1000 }; // the chosen interval (1–24 h) is checked on each tick
     readonly List<RegisteredWaitHandle> waits = new();
+    readonly HandCursor hand;
+    Action? balloonClick;
     Widget? widget;
     ActionPopup? popup;
     DictationPopup? dictation;
@@ -30,7 +32,18 @@ class TrayApp : ApplicationContext
         ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         tray = new NotifyIcon { Icon = TrayIcon, Text = "Paster", Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenSettings(); };
-        tray.BalloonTipClicked += (_, _) => { if (balloonIsUpdate && pendingUpdate != null) ShowUpdateDialog(pendingUpdate); };
+        tray.BalloonTipClicked += (_, _) =>
+        {
+            if (balloonIsUpdate && pendingUpdate != null) ShowUpdateDialog(pendingUpdate);
+            else balloonClick?.Invoke();
+        };
+        hand = new HandCursor(cfg, ui);
+        hand.RunningChanged += () => { BuildMenu(); if (!hand.Running) MaybeInstallUpdate(); };
+        hand.Failed += (msg, problem) =>
+        {
+            Balloon(6000, L.T("Hand cursor", "Cursor con la mano"), msg, ToolTipIcon.Warning);
+            if (problem == CameraProblem.Blocked) balloonClick = HandCursor.OpenCameraPrivacySettings;
+        };
         doubleCtrl.Fired += () => Trigger(null);
         // Shortcuts stay active while Settings is open (so a new one can be tried right away);
         // they pause only while a shortcut box is recording keys.
@@ -42,6 +55,7 @@ class TrayApp : ApplicationContext
         hotkeys.Pressed += id =>
         {
             if (id == DictationHotkeyId) ToggleDictation();
+            else if (id == HandHotkeyId) ToggleHand();
             else Trigger(id == 0 ? null : (id - 1 < cfg.Prompts.Count ? cfg.Prompts[id - 1] : null));
         };
 
@@ -79,6 +93,7 @@ class TrayApp : ApplicationContext
     void Balloon(int ms, string title, string text, ToolTipIcon icon, bool isUpdate = false)
     {
         balloonIsUpdate = isUpdate;
+        balloonClick = null;
         tray.ShowBalloonTip(ms, title, text, icon);
     }
 
@@ -112,6 +127,9 @@ class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripMenuItem(L.F("Open Paster   ({0})", "Abrir Paster   ({0})", HotkeyText.Display(cfg.MainHotkey)), null, (_, _) => Trigger(null)));
         if (cfg.Dictation.Enabled)
             menu.Items.Add(new ToolStripMenuItem(string.IsNullOrEmpty(cfg.Dictation.Hotkey) ? L.T("Dictate", "Dictar") : L.F("Dictate   ({0})", "Dictar   ({0})", HotkeyText.Display(cfg.Dictation.Hotkey)), null, (_, _) => ToggleDictation()));
+        if (cfg.Hand.Enabled)
+            menu.Items.Add(new ToolStripMenuItem(string.IsNullOrEmpty(cfg.Hand.Hotkey) ? L.T("Hand cursor", "Cursor con la mano")
+                : L.F("Hand cursor   ({0})", "Cursor con la mano   ({0})", HotkeyText.Display(cfg.Hand.Hotkey)), null, (_, _) => ToggleHand()) { Checked = hand.Running });
         menu.Items.Add(new ToolStripMenuItem(L.T("Settings…", "Configuración…"), null, (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripMenuItem(L.T("Show floating widget", "Mostrar widget flotante"), null, (_, _) => { cfg.ShowWidget = !cfg.ShowWidget; cfg.Save(); Apply(); }) { Checked = cfg.ShowWidget });
         if (pendingUpdate != null)
@@ -131,6 +149,7 @@ class TrayApp : ApplicationContext
     void Apply()
     {
         Sparkle.Enabled = cfg.SparkleOnReplace;
+        if (!cfg.Hand.Enabled && hand.Running) hand.Stop();
         BuildMenu();
         RegisterHotkeys();
 
@@ -161,6 +180,8 @@ class TrayApp : ApplicationContext
                 failed.Add($"{cfg.Prompts[i].Hotkey} ({cfg.Prompts[i].Name})");
         if (cfg.Dictation.Enabled && !string.IsNullOrEmpty(cfg.Dictation.Hotkey) && !hotkeys.Register(DictationHotkeyId, cfg.Dictation.Hotkey))
             failed.Add($"{cfg.Dictation.Hotkey} ({L.T("Dictation", "Dictado")})");
+        if (cfg.Hand.Enabled && !string.IsNullOrEmpty(cfg.Hand.Hotkey) && !hotkeys.Register(HandHotkeyId, cfg.Hand.Hotkey))
+            failed.Add($"{cfg.Hand.Hotkey} ({L.T("Hand cursor", "Cursor con la mano")})");
         if (failed.Count > 0)
             Balloon(4000, L.T("Shortcuts unavailable", "Atajos no disponibles"),
                 L.T("Already used by another program: ", "Ya los usa otro programa: ") + string.Join(", ", failed), ToolTipIcon.Warning);
@@ -287,16 +308,24 @@ class TrayApp : ApplicationContext
         dictation.Show();
     }
 
+    /// <summary>Hand-cursor shortcut / tray item: camera on or off. Its components missing (first time): Settings downloads them.</summary>
+    void ToggleHand()
+    {
+        if (!cfg.Hand.Enabled) return;
+        if (!hand.Running && !HandAssets.Ready) { OpenSettings(SettingsForm.PageHand); return; }
+        hand.Toggle();
+    }
+
     void OpenSettings() => OpenSettings(0);
 
     void OpenSettings(int page)
     {
         if (settings != null) { settings.Activate(); return; }
-        settings = new SettingsForm(cfg, page) { PendingUpdate = pendingUpdate };
+        settings = new SettingsForm(cfg, page) { PendingUpdate = pendingUpdate, Hand = hand };
         settings.FormClosed += (_, _) => { settings = null; Apply(); MaybeInstallUpdate(); };
         settings.LanguageChanged += () =>
         {
-            var old = settings; var loc = old?.Location; int pg = old?.Page ?? 3;
+            var old = settings; var loc = old?.Location; int pg = old?.Page ?? SettingsForm.PageGeneral;
             settings = null;
             old?.Close();
             OpenSettings(pg);
@@ -343,7 +372,7 @@ class TrayApp : ApplicationContext
     /// <summary>Automatic mode: install the downloaded update only while the user is not using Paster.</summary>
     void MaybeInstallUpdate()
     {
-        if (downloadedSetup == null || cfg.UpdateMode != "auto" || busy || popup != null || dictation != null || settings != null || updateDialog != null) return;
+        if (downloadedSetup == null || cfg.UpdateMode != "auto" || busy || popup != null || dictation != null || settings != null || updateDialog != null || hand.Running) return;
         var file = downloadedSetup;
         downloadedSetup = null;
         // not silent: the installer shows its progress ring, then restarts Paster by itself
@@ -368,6 +397,7 @@ class TrayApp : ApplicationContext
     {
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemTheme;
         foreach (var w in waits) w.Unregister(null);
+        hand.Dispose();
         updateTimer.Dispose();
         doubleCtrl.Dispose();
         hotkeys.Clear();

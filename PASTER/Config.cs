@@ -55,6 +55,20 @@ public class DictationSettings
     /// <summary>Run the "improve" instruction automatically after transcribing.</summary>
     public bool AutoImprove { get; set; } = false;
     public string ImproveInstruction { get; set; } = "";
+    /// <summary>"Open Spotify" / "abre la calculadora" while dictating opens it instead of writing it.</summary>
+    public bool OpenApps { get; set; } = false;
+}
+
+/// <summary>The hand as a mouse, through the webcam. Off until the user turns it on.</summary>
+public class HandSettings
+{
+    public bool Enabled { get; set; } = false;
+    /// <summary>Turns the camera (and the hand cursor) on and off.</summary>
+    public string Hotkey { get; set; } = "Ctrl+Alt+H";
+    public int Camera { get; set; } = 0;
+    public bool Preview { get; set; } = true;
+    /// <summary>0 = short hand movements cover the screen, 1 = normal, 2 = wide movements (more precise).</summary>
+    public int Reach { get; set; } = 1;
 }
 
 public class AppConfig
@@ -81,6 +95,7 @@ public class AppConfig
     public ChatGptTokens? ChatGpt { get; set; }
     public List<PromptItem> Prompts { get; set; } = DefaultPrompts();
     public DictationSettings Dictation { get; set; } = new();
+    public HandSettings Hand { get; set; } = new();
     /// <summary>"notify" (ask), "auto" (download and install by itself) or "off".</summary>
     public string UpdateMode { get; set; } = "notify";
     public string SkippedVersion { get; set; } = "";

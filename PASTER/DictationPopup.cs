@@ -30,6 +30,7 @@ class DictationPopup : Form
     Task chain = Task.CompletedTask;   // phrases are written in order, one after the other
     int written;
     string? liveError;
+    bool commandRan;   // "open …" was said: that ends the dictation, nothing more is written
     readonly CancellationTokenSource liveCts = new();
     // while recording, Enter finishes (registered as a hotkey so it works without focusing this window)
     const int EnterHotkeyId = 0xD1, WM_HOTKEY = 0x312;
@@ -200,7 +201,8 @@ class DictationPopup : Form
                 else if (stage == Stage.Recording) Finish(); // reached the maximum length
             };
             if (DemoWav != null) rec.StartFake(PcmOf(DemoWav)); else rec.Start();
-            live = cfg.Dictation.Live; written = 0; liveError = null; chain = Task.CompletedTask;
+            live = cfg.Dictation.Live; written = 0; liveError = null; chain = Task.CompletedTask; commandRan = false;
+            if (cfg.Dictation.OpenApps) AppLauncher.Warm();   // read the app list while the user speaks
         }
         catch (Exception ex) { rec?.Dispose(); rec = null; SetStage(Stage.Recording); Fail(ex.Message); return; }
         mic.LevelSource = () => rec?.Level ?? 0;
@@ -238,7 +240,14 @@ class DictationPopup : Form
             var said = Transcriber.TranscribeAsync(cfg, take.Wav, limit.Token);
             try { await before; } catch { }
             string t = await said;
-            if (t.Length == 0 || token.IsCancellationRequested) return;
+            if (t.Length == 0 || token.IsCancellationRequested || commandRan) return;
+            if (cfg.Dictation.OpenApps && await AppLauncher.FindAsync(t) is { } app)
+            {
+                if (token.IsCancellationRequested || commandRan) return;
+                Opened(app);
+                if (stage == Stage.Recording) Finish();
+                return;
+            }
             if (cfg.Dictation.AutoImprove) t = await CleanUp(t, limit.Token);
             if (token.IsCancellationRequested) return;
             // phrases are joined with a space, unless the new one starts with punctuation or a new line
@@ -258,6 +267,17 @@ class DictationPopup : Form
                 : ex.Message;
             if (!IsDisposed && stage == Stage.Recording) { hint.ForeColor = Ui.Danger; hint.Text = "⚠ " + liveError; }
         }
+    }
+
+    /// <summary>A voice command: open the app or website instead of writing the phrase.</summary>
+    void Opened(AppLauncher.Target app)
+    {
+        commandRan = true;
+        written++;   // the dictation did something: not "no speech recognised"
+        if (!IsDisposed) { title.Text = L.F("Opening {0}…", "Abriendo {0}…", app.Name); hint.ForeColor = Ui.Faint; }
+        if (DemoWav != null) { Log.Info("dictation demo: would open: " + app.Name); return; }
+        try { AppLauncher.Open(app); }
+        catch (Exception ex) { Log.Error("open app", ex); liveError = ex.Message; }
     }
 
     async Task<string> CleanUp(string t, CancellationToken token)
@@ -323,6 +343,14 @@ class DictationPopup : Form
             catch (OperationCanceledException) when (!IsDisposed && !leaving) { timedOut = true; throw; }
             if (IsDisposed || token.IsCancellationRequested) return;
             if (result.Length == 0) { Fail(L.T("No speech recognised.", "No se reconoció ninguna voz.")); return; }
+            if (cfg.Dictation.OpenApps && await AppLauncher.FindAsync(result) is { } app)
+            {
+                if (IsDisposed || token.IsCancellationRequested) return;
+                Opened(app);
+                leaving = true;
+                Close();
+                return;
+            }
             text.Text = result;
             // transcribed: no longer "Transcribing" (Insert refuses to paste while it is, which left the
             // spinner turning forever with automatic insert on and automatic improve off)

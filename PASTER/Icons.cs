@@ -15,6 +15,7 @@ static class Icons
     {
         ["mic"] = "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" d=\"M12 15.25a3.5 3.5 0 0 0 3.5-3.5v-5.5a3.5 3.5 0 1 0-7 0v5.5a3.5 3.5 0 0 0 3.5 3.5Z\"/>" +
                   "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" d=\"M5.25 11.25a6.75 6.75 0 0 0 13.5 0M12 18v3.25\"/>",
+        ["hand"] = "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.25 12.5V6M11.25 11V3.75M14.25 11V4.75M17.25 12V7.25M17.25 12v2.75A6.25 6.25 0 0 1 11 21h-.5a5.75 5.75 0 0 1-4.6-2.3L3.6 15.6a1.6 1.6 0 0 1 2.4-2.1l2.25 2.15V12.5\"/>",
         ["update"] = "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 3.75v10.5M7.75 10l4.25 4.25L16.25 10M4.75 15.5v1.75a3 3 0 0 0 3 3h8.5a3 3 0 0 0 3-3V15.5\"/>",
     };
 
