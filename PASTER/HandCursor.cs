@@ -20,6 +20,7 @@ sealed class HandCursor : IDisposable
     volatile HandPreview? preview;
     volatile HandMouse? live;
     HandGlow? glow;
+    GestureGuide? guide;
 
     public bool Running => thread != null;
     /// <summary>Started or stopped (also when the camera fails).</summary>
@@ -38,6 +39,7 @@ sealed class HandCursor : IDisposable
         t.Start();
         SetPreview(cfg.Hand.Preview);
         SetEffect(cfg.Hand.Effect);
+        if (cfg.Hand.Guide) { guide?.Close(); guide = new GestureGuide(preview?.Bounds); guide.Show(); }
         Log.Info("hand: start");
         RunningChanged?.Invoke();
     }
@@ -58,6 +60,8 @@ sealed class HandCursor : IDisposable
         thread = null;
         preview?.Close(); preview = null;
         glow?.Close(); glow = null;
+        if (guide is { IsDisposed: false }) guide.Close();
+        guide = null;
         Log.Info("hand: stop");
         RunningChanged?.Invoke();
     }
@@ -128,25 +132,34 @@ sealed class HandCursor : IDisposable
 /// <summary>Turns hand positions and gestures into pointer moves, clicks and scrolls.</summary>
 sealed class HandMouse(int reach)
 {
-    public enum Modes { None, Move, Press, Drag, Scroll }
+    public enum Modes { None, Move, Press, Drag, Scroll, Paused }
     public Modes Mode { get; private set; }
 
-    readonly OneEuro fx = new(1.0, 0.012), fy = new(1.0, 0.012);
-    bool leftDown, rightLatched;
-    int pinchFrames, releaseFrames, rightFrames, scrollFrames, lostFrames;
-    double pressedAt;
-    Point pressPoint, lastSent = new(int.MinValue, 0);
+    // filtered on the screen: very steady while the hand is (almost) still, still quick on big moves
+    readonly OneEuro fx = new(0.45, 0.006), fy = new(0.45, 0.006);
+    bool leftDown, rightLatched, paused;
+    int pinchFrames, releaseFrames, rightFrames, scrollFrames, lostFrames, fistFrames, openFrames;
+    double pressedAt, releasedAt = -10;
+    Point pressPoint, releasePoint, lastSent = new(int.MinValue, 0);
     double? scrollY; double wheel;
 
-    /// <summary>Share of the camera picture that spans the whole screen (small = short hand movements).</summary>
-    float Span => reach switch { 0 => 0.42f, 2 => 0.78f, _ => 0.6f };
+    /// <summary>Share of the camera picture that spans the whole screen (small = short hand movements, fast pointer).</summary>
+    float Span => reach switch { 0 => 0.6f, 2 => 0.95f, _ => 0.78f };
+
+    /// <summary>Hand measures used by the gestures, for tests: reach of each fingertip and the two pinches, in hand sizes.</summary>
+    public static string Measure(Hand h)
+    {
+        float s = h.Size;
+        return $"reachI {h.Dist(0, 8) / s:0.00} reachM {h.Dist(0, 12) / s:0.00} reachR {h.Dist(0, 16) / s:0.00} reachP {h.Dist(0, 20) / s:0.00} " +
+               $"pinchI {h.Dist(4, 8) / s:0.00} pinchM {h.Dist(4, 12) / s:0.00} spreadIM {h.Dist(8, 12) / s:0.00}";
+    }
 
     public void Update(Hand? h, int w, int ht, double now)
     {
         if (h == null || h.Size < 8)
         {
             Mode = Modes.None;
-            if (++lostFrames >= 4) { ReleaseAll(); fx.Reset(); fy.Reset(); scrollY = null; }
+            if (++lostFrames >= 4) { ReleaseAll(); fx.Reset(); fy.Reset(); scrollY = null; paused = false; fistFrames = 0; }
             return;
         }
         lostFrames = 0;
@@ -159,19 +172,32 @@ sealed class HandMouse(int reach)
         double sx = fx.Filter(vs.Left + ux * (vs.Width - 1), now), sy = fy.Filter(vs.Top + uy * (vs.Height - 1), now);
         var target = new Point((int)Math.Round(sx), (int)Math.Round(sy));
 
+        float Reach(int tip) => h.Dist(0, tip) / size;
         float pinchIndex = h.Dist(4, 8) / size, pinchMiddle = h.Dist(4, 12) / size;
-        bool Up(int tip, int joint) => h.Dist(0, tip) > h.Dist(0, joint) * 1.12f;
-        bool vSign = Up(8, 6) && Up(12, 10) && !Up(16, 14) && !Up(20, 18) && pinchIndex > 0.45f && pinchMiddle > 0.45f;
+        // a stretched finger reaches about 1.9 hand sizes from the wrist, a folded one 0.6–0.9
+        bool Out(int tip) => Reach(tip) > 1.35f;
+        bool Folded(int tip) => Reach(tip) < 1.05f;
 
-        // ---- scroll: "V" held, the hand's height drives the wheel
+        // ---- pause: a fist (all four fingers folded) freezes the pointer and every button; open the hand to go on
+        // (a pinch with the other fingers bent is no fist: there the thumb touches the index, below 0.26 hand sizes)
+        bool fist = Folded(8) && Folded(12) && Folded(16) && Folded(20) && pinchIndex > 0.35f;
+        if (fist) { openFrames = 0; if (!paused && ++fistFrames >= 5) { paused = true; ReleaseAll(); } }
+        else { fistFrames = 0; if (paused && ++openFrames >= 3) { paused = false; fx.Reset(); fy.Reset(); } }
+        if (paused) { Mode = Modes.Paused; scrollY = null; wheel = 0; return; }
+        if (fist && !leftDown) { Mode = Modes.Move; return; }   // closing the hand: the pointer already stays put
+
+        // ---- scroll: a clear "V" (index and middle stretched and apart, ring and pinky folded) held a moment,
+        // then the hand's height drives the wheel; small wobbles are ignored
+        bool vSign = Out(8) && Out(12) && Folded(16) && Folded(20) && pinchIndex > 0.5f && pinchMiddle > 0.5f && h.Dist(8, 12) / size > 0.22f;
         if (!leftDown && vSign)
         {
-            if (++scrollFrames >= 3)
+            if (++scrollFrames >= 7)
             {
                 Mode = Modes.Scroll;
                 if (scrollY is { } y0)
                 {
-                    wheel += (y0 - ny) * 3600;    // a tenth of the picture ≈ three notches
+                    double d = y0 - ny;
+                    if (Math.Abs(d) > 0.004) wheel += d * 2400;   // a tenth of the picture ≈ two notches
                     int notches = (int)(wheel / 40) * 40;
                     if (notches != 0) { Wheel(notches); wheel -= notches; }
                 }
@@ -183,7 +209,7 @@ sealed class HandMouse(int reach)
 
         // Pointing with the index, the thumb rests on the folded middle finger: that is no right-click pinch. A real
         // pinch keeps the fingertip away from the wrist (measured: folded 0.63–0.76 hand sizes, stretched ~1.9).
-        bool middleOut = h.Dist(0, 12) / size > 0.85f;
+        bool middleOut = Reach(12) > 0.85f;
 
         // ---- left button: pinch thumb + index (hysteresis, two frames to change, so noise does not click)
         bool pinch = pinchIndex < (leftDown ? 0.42f : 0.26f);
@@ -191,14 +217,17 @@ sealed class HandMouse(int reach)
         {
             if (++pinchFrames >= 2)
             {
-                leftDown = true; pressedAt = now; pressPoint = lastSent.X == int.MinValue ? target : lastSent;
+                leftDown = true; pressedAt = now;
+                // the second click of a double click lands exactly where the first one did
+                pressPoint = now - releasedAt < 0.5 ? releasePoint : lastSent.X == int.MinValue ? target : lastSent;
+                if (pressPoint != lastSent) { MoveTo(pressPoint); lastSent = pressPoint; }
                 Button(true, true);
             }
         }
         else if (!pinch) pinchFrames = 0;
         if (!pinch && leftDown)
         {
-            if (++releaseFrames >= 2) { leftDown = false; Button(true, false); }
+            if (++releaseFrames >= 2) { leftDown = false; Button(true, false); releasedAt = now; releasePoint = lastSent; }
         }
         else releaseFrames = 0;
 
@@ -213,13 +242,14 @@ sealed class HandMouse(int reach)
             if (pinchMiddle > 0.4f) rightLatched = false;
         }
 
-        // ---- move: just after pressing, hold still a moment so a click does not become a small drag
-        if (leftDown && now - pressedAt < 0.3 && Math.Abs(target.X - pressPoint.X) + Math.Abs(target.Y - pressPoint.Y) < 40)
-        {
-            Mode = Modes.Press;
-            return;
-        }
+        int Away(Point a) => Math.Abs(target.X - a.X) + Math.Abs(target.Y - a.Y);
+        // ---- just after pressing, hold still a moment so a click does not become a small drag
+        if (leftDown && now - pressedAt < 0.35 && Away(pressPoint) < 80) { Mode = Modes.Press; return; }
+        // ---- just after releasing, too, so a quick second pinch makes a double click on the same spot
+        if (!leftDown && now - releasedAt < 0.4 && Away(releasePoint) < 80) { Mode = Modes.Move; return; }
         Mode = leftDown ? Modes.Drag : Modes.Move;
+        // tiny steps are the hand trembling, not moving
+        if (lastSent.X != int.MinValue && Math.Abs(target.X - lastSent.X) + Math.Abs(target.Y - lastSent.Y) < 3) return;
         if (target != lastSent) { MoveTo(target); lastSent = target; }
     }
 
@@ -365,7 +395,7 @@ sealed class HandPreview : Form
             PointF Map(PointF p) => new((f.Width - 1 - p.X) * scale - ox, p.Y * scale - oy);
             if (hand != null)
             {
-                var accent = mode is HandMouse.Modes.Press or HandMouse.Modes.Drag ? Color.FromArgb(255, 196, 0) : mode == HandMouse.Modes.Scroll ? Color.FromArgb(120, 220, 255) : Color.FromArgb(80, 230, 140);
+                var accent = mode is HandMouse.Modes.Press or HandMouse.Modes.Drag ? Color.FromArgb(255, 196, 0) : mode == HandMouse.Modes.Paused ? Color.FromArgb(160, 160, 170) : mode == HandMouse.Modes.Scroll ? Color.FromArgb(120, 220, 255) : Color.FromArgb(80, 230, 140);
                 using var pen = new Pen(Color.FromArgb(220, accent), Ui.S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 foreach (var b in Bones)
                     for (int i = 1; i < b.Length; i++) g.DrawLine(pen, Map(hand.P[b[i - 1]]), Map(hand.P[b[i]]));
@@ -385,6 +415,7 @@ sealed class HandPreview : Form
                     HandMouse.Modes.Press => L.T("Click", "Clic"),
                     HandMouse.Modes.Drag => L.T("Dragging", "Arrastrando"),
                     HandMouse.Modes.Scroll => L.T("Scrolling", "Desplazando"),
+                    HandMouse.Modes.Paused => L.T("Paused · open your hand", "En pausa · abre la mano"),
                     _ => L.T("Pinch to click", "Pellizca para hacer clic"),
                 };
             var band = new Rectangle(0, size.Height - Ui.S(26), size.Width, Ui.S(26));
@@ -480,6 +511,17 @@ sealed class HandGlow : Form
         g.Clear(Color.Transparent);
         float c = size / 2f, r = radius;
         bool scroll = mode == HandMouse.Modes.Scroll;
+        if (mode == HandMouse.Modes.Paused)
+        {
+            // grey ring with a pause sign
+            using var grey = new Pen(A(Color.FromArgb(190, 195, 205), alpha * 0.9f), Ui.S(3));
+            g.DrawEllipse(grey, c - r, c - r, r * 2, r * 2);
+            using var bars = new SolidBrush(A(Color.FromArgb(220, 225, 235), alpha));
+            float bw = Ui.S(3), bh = Ui.S(10), gap = Ui.S(3);
+            g.FillRectangle(bars, c - gap / 2 - bw, c - bh / 2, bw, bh);
+            g.FillRectangle(bars, c + gap / 2, c - bh / 2, bw, bh);
+            return bmp;
+        }
         Color a1 = Mix(scroll ? Cyan : Violet, Amber, press), a2 = Mix(Cyan, Amber, press);
 
         // soft halo
@@ -521,12 +563,12 @@ sealed class HandGlow : Form
     {
         var g0 = new HandGlow(() => null) { };
         g0.timer.Stop();
-        using var sheet = new Bitmap(g0.size * 4, g0.size);
+        using var sheet = new Bitmap(g0.size * 5, g0.size);
         using (var sg = Graphics.FromImage(sheet))
         {
             sg.Clear(Color.FromArgb(40, 44, 52));
             var looks = new (HandMouse.Modes mode, float press, float radius, float ripple)[]
-            { (HandMouse.Modes.Move, 0, Ui.S(16), -1), (HandMouse.Modes.Press, 1, Ui.S(10), -1), (HandMouse.Modes.Scroll, 0, Ui.S(16), -1), (HandMouse.Modes.Press, 1, Ui.S(10), 0.35f) };
+            { (HandMouse.Modes.Move, 0, Ui.S(16), -1), (HandMouse.Modes.Press, 1, Ui.S(10), -1), (HandMouse.Modes.Scroll, 0, Ui.S(16), -1), (HandMouse.Modes.Press, 1, Ui.S(10), 0.35f), (HandMouse.Modes.Paused, 0, Ui.S(16), -1) };
             for (int i = 0; i < looks.Length; i++)
             {
                 g0.alpha = 1; g0.press = looks[i].press; g0.radius = looks[i].radius;

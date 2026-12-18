@@ -849,7 +849,8 @@ class SettingsForm : Form
 
         var voice = new Card(CW);
         voice.Heading(L.T("Voice commands", "Comandos de voz"),
-            L.T("Say “open” and the name of an app or website: “open Spotify”, “abre la calculadora”, “open YouTube”.", "Di «abre» y el nombre de una aplicación o web: «abre Spotify», «abre la calculadora», «abre YouTube»."));
+            L.T("“Open Spotify” opens an app or website. “Dictation” starts writing by voice. “Turn on the camera” or “turn off the camera” controls the hand cursor.",
+              "«Abre Spotify» abre una aplicación o web. «Dictado» empieza a escribir por voz. «Enciende la cámara» o «apaga la cámara» controla el cursor con la mano."));
         var v = cfg.Voice;
         voice.Caption(L.T("Language you give commands in", "Idioma en el que das las órdenes"));
         var langCodes = new[] { "", "es", "en", "pt", "fr", "de", "it" };
@@ -877,7 +878,7 @@ class SettingsForm : Form
             bool running = Voice?.Running == true;
             vStatus.ForeColor = vProblem != null ? Ui.Danger : running ? Ui.AccentFg : Ui.Muted;
             vStatus.Text = vProblem != null ? "✗ " + vProblem
-                : running ? L.T("● Listening. Say “open” and an app's name.", "● Escuchando. Di «abre» y el nombre de una aplicación.")
+                : running ? L.T("● Listening. Try “open the calculator” or “dictation”.", "● Escuchando. Prueba «abre la calculadora» o «dictado».")
                 : !VoiceAssets.Ready(lang) ? L.F("Needs a one-time download of about {0} MB (the free Vosk speech recognizer).", "Necesita una descarga única de unos {0} MB (el reconocedor de voz gratuito Vosk).", VoiceAssets.MegabytesToGet(lang))
                 : v.Listen ? L.T("Starting…", "Iniciando…")
                 : L.T("Off.", "Desactivado.");
@@ -1052,17 +1053,12 @@ class SettingsForm : Form
         AddCard(cam);
 
         var how = new Card(CW);
-        how.Heading(L.T("Gestures", "Gestos"));
-        var gestures = new (string, string)[]
-        {
-            (L.T("Move", "Mover"), L.T("Move your open hand; the pointer follows the base of your fingers.", "Mueve la mano abierta; el puntero sigue la base de tus dedos.")),
-            (L.T("Click", "Clic"), L.T("Pinch thumb and index finger together, then open them.", "Junta el pulgar y el índice y vuelve a separarlos.")),
-            (L.T("Drag", "Arrastrar"), L.T("Pinch, keep them together while you move the hand, then open.", "Junta los dedos, mantenlos juntos mientras mueves la mano y suelta.")),
-            (L.T("Right click", "Clic derecho"), L.T("Pinch thumb and middle finger.", "Junta el pulgar y el dedo corazón.")),
-            (L.T("Scroll", "Desplazar"), L.T("Raise index and middle finger (a “V”) and move the hand up or down.", "Levanta el índice y el corazón (una «V») y mueve la mano arriba o abajo.")),
-        };
+        how.Heading(L.T("Gestures", "Gestos"), L.T("Hold your hand about half a metre from the camera, palm facing it.", "Pon la mano a medio metro de la cámara, con la palma hacia ella."));
         int gw = how.Width - 2 * how.Pad;
-        how.Add(new GuideSteps(gestures, true), GuideSteps.Measure(gestures, gw), 0);
+        how.Add(new GestureList(), GestureList.Measure(gw), Ui.S(14));
+        var tGuide = how.Add(new Toggle(L.T("Show the gestures when the camera starts", "Mostrar los gestos al encender la cámara"),
+            L.T("A guide appears for a few seconds above the preview.", "Una guía aparece unos segundos encima de la vista de la cámara."), h.Guide), Ui.S(52), 0);
+        tGuide.CheckedChanged += () => h.Guide = tGuide.Checked;
         AddCard(how);
     }
 

@@ -181,6 +181,7 @@ Audio is recorded in memory and sent once, when you finish (maximum 10 minutes).
 Say **"open"** and the name of an app or website, and Paster opens it: *"open Spotify"*, *"open the calculator"*, *"abre el bloc de notas"*, *"open YouTube"*. Both ways are off by default and are in **Settings → Dictation → Voice commands**:
 
 - **Always listen for commands:** no shortcut at all, just say it. The microphone is heard by [Vosk](https://alphacephei.com/vosk/), a free speech recognizer that runs **offline on your PC**: your voice is not sent anywhere and no tokens are spent. Choose the language you speak (Spanish, English, Portuguese, French, German or Italian); the first time, Paster downloads it once (about 90 MB, each file checked against a fixed SHA-256). A short note at the bottom of the screen says what it opens. Ordinary talk is ignored. The tray menu turns listening on and off, and it pauses while you dictate.
+- **More than apps:** say *"dictation"*, *"type"* or *"start dictation"* to start writing by voice in the window you are using, and *"turn on the camera"* / *"turn off the camera"* for the hand cursor.
 - **Help with names it doesn't know** (optional, off): the offline model may miss some brand names. With this on, only that one command is sent to your dictation service.
 - **Also while dictating:** a dictated "open …" opens the app instead of being written, and the dictation ends.
 
@@ -194,11 +195,15 @@ Move the mouse with your hand in front of the webcam. **Off by default**: turn i
 |---|---|
 | Move your open hand | The pointer follows the base of your fingers |
 | Pinch thumb and index finger, then open | Click |
+| Two quick pinches | Double click (the pointer stays still between them) |
 | Pinch, keep them together and move | Drag |
 | Pinch thumb and middle finger | Right click |
-| Raise index and middle finger (a "V") and move up or down | Scroll |
+| Raise index and middle finger apart (a "V"), hold a moment, then move up or down | Scroll |
+| Make a fist | Pause: the pointer stops and nothing is clicked until you open the hand |
 
-- **Ctrl+Alt+H** (or the tray menu) turns the camera on and off. The camera is only on while you use it.
+- **Ctrl+Alt+H** (or the tray menu) turns the camera on and off. With voice commands on, you can also say *"turn on the camera"* or *"turn off the camera"*. The camera is only on while you use it.
+- When the camera starts, a guide with a drawing of each gesture appears for a few seconds (Settings → Hand control also shows them).
+- The pointer is steady: small trembles are ignored, and a click or double click does not move it.
 - A small preview in the corner shows what the camera sees and your hand. Clicks go through it. You can turn it off at any time, also while the camera is on.
 - A glowing ring follows the pointer: violet-cyan while moving, smaller and amber while clicking or dragging, with arrows while scrolling (it can be turned off).
 - You choose the camera and how far you move your hand to cross the screen.
@@ -421,6 +426,7 @@ Paster.exe --demo-open out.txt "open notepad" "open youtube"   # what each phras
 Paster.exe --demo-hand photo.jpg out.png                       # the hand cursor's preview for a photo
 Paster.exe --demo-listen es out.txt a.wav b.wav              # what the offline listener hears in 16 kHz WAVs, and what it would open
 Paster.exe --demo-glow out.png                               # the pointer glow of the hand cursor
+Paster.exe --demo-guide out.png                              # the gestures guide (and out.big.png: the drawings, large)
 Paster.exe --demo-gestures point.jpg v.jpg out.txt            # a scripted gesture sequence, mouse actions written to a file
 ```
 

@@ -71,6 +71,8 @@ public class HandSettings
     public int Reach { get; set; } = 1;
     /// <summary>A glowing ring around the pointer while the hand moves it.</summary>
     public bool Effect { get; set; } = true;
+    /// <summary>Shows the gestures for a few seconds each time the hand cursor starts.</summary>
+    public bool Guide { get; set; } = true;
 }
 
 public class VoiceSettings

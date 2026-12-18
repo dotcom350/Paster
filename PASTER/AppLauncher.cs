@@ -97,6 +97,72 @@ static class AppLauncher
         return string.Join(' ', words);
     }
 
+    static readonly HashSet<string> HandOn = new()
+    {
+        "enciende", "encender", "enciendeme", "prende", "prender", "activa", "activar", "inicia", "iniciar", "pon",
+        "start", "enable", "activate", "liga", "ligar", "ativa", "ativar", "allume", "allumer", "active", "activer", "demarre",
+        "aktiviere", "aktivieren", "starte", "starten", "einschalten", "accendi", "accendere", "attiva", "attivare", "avvia",
+    };
+    static readonly HashSet<string> HandOff = new()
+    {
+        "apaga", "apagar", "apagame", "desactiva", "desactivar", "deten", "detener", "para", "parar", "quita", "quitar",
+        "stop", "disable", "deactivate", "desliga", "desligar", "desativa", "desativar", "eteins", "eteindre", "desactive",
+        "desactiver", "arrete", "arreter", "deaktiviere", "deaktivieren", "stoppe", "stoppen", "beende", "ausschalten",
+        "spegni", "spegnere", "disattiva", "disattivare", "ferma",
+    };
+    static readonly HashSet<string> HandThings = new() { "camara", "camera", "webcam", "kamera", "mano", "hand", "mao", "main", "cursor", "curseur" };
+
+    /// <summary>
+    /// "Enciende la cámara" / "turn on the hand cursor" → true, "apaga la cámara" / "stop the camera" → false,
+    /// anything else → null. ("Abre la cámara" is not one: it opens the Camera app.)
+    /// </summary>
+    public static bool? HandSwitch(string said)
+    {
+        var words = Normalize(said).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !Fillers.Contains(w)).ToList();
+        if (words.Count is < 2 or > 8 || !words.Any(HandThings.Contains)) return null;
+        var head = words.Take(3).ToList();
+        if (head.Any(HandOff.Contains)) return false;
+        if (head.Any(HandOn.Contains)) return true;
+        // "turn the camera on", "switch off the camera", "schalte die Kamera ein"
+        if (head[0] is "turn" or "switch" or "schalte" or "schalt")
+        {
+            if (words.Contains("off") || words.Contains("aus")) return false;
+            if (words.Contains("on") || words.Contains("ein") || words.Contains("an")) return true;
+        }
+        return null;
+    }
+
+    static readonly HashSet<string> DictateWords = new()
+    {
+        "dictado", "dicta", "dictar", "escribe", "escribir", "escribeme",
+        "dictation", "dictate", "type", "typing",
+        "ditado", "ditar", "dita", "escreve", "escrever",
+        "dictee", "dicte", "dicter", "ecris", "ecrire",
+        "diktat", "diktieren", "diktiere", "schreib", "schreibe", "schreiben",
+        "dettatura", "detta", "dettare", "scrivi", "scrivere",
+    };
+    // the only other words such a call may have: "empieza a dictar", "start dictation", "modo dictado"
+    static readonly HashSet<string> DictateExtra = new()
+    {
+        "empieza", "empezar", "comienza", "inicia", "iniciar", "activa", "activar", "modo", "a", "el", "al", "de",
+        "start", "begin", "mode", "the", "comeca", "comecar", "ativa", "modo", "o", "commence", "lance", "mode", "la", "le",
+        "starte", "beginne", "modus", "das", "inizia", "avvia", "attiva", "modalita",
+    };
+
+    /// <summary>"Dictado", "escribe", "empieza a dictar", "start dictation": a short call that opens dictation.</summary>
+    public static bool IsDictationCall(string said)
+    {
+        var words = Normalize(said).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !Fillers.Contains(w)).ToList();
+        return words.Count is >= 1 and <= 4 && words.Any(DictateWords.Contains) && words.All(w => DictateWords.Contains(w) || DictateExtra.Contains(w));
+    }
+
+    /// <summary>True when two spoken words are nearly the same (for the "open" verb heard by two recognizers).</summary>
+    public static bool SameWord(string a, string b)
+    {
+        a = Normalize(a); b = Normalize(b);
+        return a == b || (a.Length >= 3 && b.Length >= 3 && Levenshtein(a, b) <= 2);
+    }
+
     /// <summary>One letter added, missing, changed, or two neighbours swapped.</summary>
     static bool NearlySame(string a, string b)
     {

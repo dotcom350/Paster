@@ -3,6 +3,24 @@
 All notable changes to Paster. The section of each version is used as the
 release notes that the in-app updater shows.
 
+## [1.7.0] - 2026-12-17
+
+### New
+- **More voice commands** (with "Always listen for commands" on): say "dictation", "type" or "start dictation"
+  ("dictado", "escribe", "empieza a dictar") to start writing by voice in the window you are using, and "turn on the
+  camera" / "turn off the camera" ("enciende la cámara" / "apaga la cámara") for the hand cursor.
+- **New hand gestures**: make a fist to pause the pointer (nothing is clicked until you open the hand), and two
+  quick pinches make a double click on the same spot.
+- **Gestures guide**: when the camera starts, a guide with a drawing of each gesture and what it does appears for a
+  few seconds. Settings → Hand control shows the same drawings.
+
+### Changed
+- **The hand cursor is calmer**: the pointer moves slower for the same hand movement, small trembles are ignored,
+  and scrolling only starts with a clear "V" held a moment, so it no longer scrolls by accident.
+
+### Fixed
+- Voice commands no longer react to sentences that only sound like they start with "open".
+
 ## [1.6.0] - 2026-12-17
 
 ### New

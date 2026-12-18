@@ -72,6 +72,12 @@ static class Program
                 Application.Run(form);
                 return;
             }
+            if (args[0] == "--demo-guide" && args.Length > 1)
+            {
+                // --demo-guide <out.png>: the gestures guide shown when the hand cursor starts
+                GestureGuide.Save(args[1]);
+                return;
+            }
             if (args[0] == "--demo-glow" && args.Length > 1)
             {
                 // --demo-glow <out.png>: the hand pointer glow in each look (move, press, scroll, ripple)
@@ -125,6 +131,9 @@ static class Program
                     return t.Process(f);
                 }
                 var point = Detect(args[1])!; var vee = Detect(args[2])!;
+                var log = new List<string>();
+                foreach (var ph in args.Skip(4)) { var hh = Detect(ph); log.Add(Path.GetFileName(ph) + ": " + (hh == null ? "no hand" : HandMouse.Measure(hh))); }
+                log.Add("point: " + HandMouse.Measure(point)); log.Add("V: " + HandMouse.Measure(vee));
                 Hand Moved(Hand h, float dx, float dy, Action<Hand>? change = null)
                 {
                     var n = new Hand { Score = h.Score };
@@ -133,7 +142,6 @@ static class Program
                     return n;
                 }
                 var mouse = new HandMouse(1) { Record = new() };
-                var log = new List<string>();
                 double t = 0;
                 void Step(string what, Hand? h)
                 {
@@ -149,6 +157,18 @@ static class Program
                 for (int i = 0; i < 4; i++) Step("pinch middle", Moved(point, -20, 60, n => { n.P[12] = new PointF(n.P[4].X + 3, n.P[4].Y); n.P[11] = new PointF(n.P[4].X + 3, n.P[4].Y + 25); }));
                 for (int i = 0; i < 2; i++) Step("open again", Moved(point, -20, 60));
                 for (int i = 0; i < 8; i++) Step("V moving up", Moved(vee, 100, 80 - i * 12));
+                for (int i = 0; i < 3; i++) Step("V wobbling", Moved(vee, 100, -16 + (i % 2) * 1));
+                if (args.Length > 4 && Detect(args[4]) is { } fistH)
+                {
+                    for (int i = 0; i < 8; i++) Step("fist, moving", Moved(fistH, 60 - i * 15, 40));
+                    for (int i = 0; i < 4; i++) Step("open again", Moved(point, 0, 60));
+                }
+                for (int i = 0; i < 6; i++) Step("point, still", Moved(point, 0, 60));
+                for (int r = 0; r < 2; r++)
+                {
+                    for (int i = 0; i < 3; i++) Step("double: pinch", Moved(point, 6 * r + i, 60, n => n.P[8] = new PointF(n.P[4].X + 3, n.P[4].Y)));
+                    for (int i = 0; i < 3; i++) Step("double: open", Moved(point, 10 + 6 * r + i * 4, 60));
+                }
                 for (int i = 0; i < 5; i++) Step("no hand", null);
                 File.WriteAllLines(args[3], log);
                 return;

@@ -29,6 +29,10 @@ sealed class VoiceListener : IDisposable
     public event Action<string>? Failed;
     /// <summary>What happened with a command, for a short note on screen.</summary>
     public event Action<string>? Said;
+    /// <summary>"Enciende la cámara" (true) or "apaga la cámara" (false): the hand cursor on or off.</summary>
+    public event Action<bool>? HandRequested;
+    /// <summary>"Dictado", "escribe", "start dictation": open dictation in the window in front.</summary>
+    public event Action? DictationRequested;
 
     public VoiceListener(AppConfig cfg, SynchronizationContext ui) { this.cfg = cfg; this.ui = ui; }
 
@@ -146,7 +150,12 @@ sealed class VoiceListener : IDisposable
         if (Paused || !Running) return;
         // the verb recognizer says "[unk]" for anything that is not one of the verbs
         string? verb = verbHeard.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w != "[unk]");
-        bool verbFirst = verb != null && verbHeard.TrimStart().StartsWith(verb);
+        // the verb recognizer is forced to pick a verb and sometimes hears one that is not there: it only counts when the
+        // first word the other recognizer heard sounds like it ("aber" for "abre")
+        string first = text.Split(' ', 2)[0];
+        bool verbFirst = verb != null && verbHeard.TrimStart().StartsWith(verb) && AppLauncher.SameWord(first, verb);
+        if (AppLauncher.IsDictationCall(text)) { Log.Info("voice: dictate"); DictationRequested?.Invoke(); return; }
+        if (AppLauncher.HandSwitch(text) is { } on) { Log.Info("voice: hand " + (on ? "on" : "off")); HandRequested?.Invoke(on); return; }
         string? local = AppLauncher.AsCommand(text);
         if (local == null && !verbFirst) return;   // ordinary talk: ignored, nothing leaves the PC
         if (!await handling.WaitAsync(0)) return;   // still busy with the previous command
@@ -224,6 +233,8 @@ sealed class VoiceListener : IDisposable
         foreach (var s in said.Where(s => !s.StartsWith(" /")))
         {
             string text = s.Split(" / ")[0];
+            if (AppLauncher.IsDictationCall(text)) { sb.AppendLine($"{Path.GetFileName(wavFile)}: heard \"{s}\" => DICTATION"); continue; }
+            if (AppLauncher.HandSwitch(text) is { } on) { sb.AppendLine($"{Path.GetFileName(wavFile)}: heard \"{s}\" => hand cursor {(on ? "ON" : "OFF")}"); continue; }
             var cmd = AppLauncher.AsCommand(text);
             var target = cmd != null ? await AppLauncher.FindAsync(cmd) : null;
             sb.AppendLine($"{Path.GetFileName(wavFile)}: heard \"{s}\" => {(target == null ? (cmd == null ? "(ignored)" : "(command, no app)") : target.Name)}");

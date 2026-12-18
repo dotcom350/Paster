@@ -189,6 +189,7 @@ En **Configuración → Dictado** puedes:
 Di **«abre»** y el nombre de una aplicación o web, y Paster la abre: *«abre Spotify»*, *«abre la calculadora»*, *«abre el bloc de notas»*, *«abre YouTube»*. Las dos formas vienen desactivadas y están en **Configuración → Dictado → Comandos de voz**:
 
 - **Escuchar siempre los comandos:** sin ningún atajo, basta con decirlo. El micrófono lo escucha [Vosk](https://alphacephei.com/vosk/), un reconocedor de voz gratuito que funciona **sin conexión en tu PC**: tu voz no se envía a ningún sitio y no se gastan tokens. Elige el idioma en que hablas (español, inglés, portugués, francés, alemán o italiano); la primera vez, Paster lo descarga una sola vez (unos 90 MB, cada archivo comprobado con un SHA-256 fijo). Un aviso breve abajo en la pantalla dice qué abre. Las conversaciones normales se ignoran. El menú de la bandeja activa y desactiva la escucha, y se pausa mientras dictas.
+- **Más que aplicaciones:** di *«dictado»*, *«escribe»* o *«empieza a dictar»* para empezar a escribir por voz en la ventana que estás usando, y *«enciende la cámara»* / *«apaga la cámara»* para el cursor con la mano.
 - **Ayuda con nombres que no conoce** (opcional, desactivada): el modelo sin conexión puede no entender algunas marcas. Si la activas, solo esa orden se envía a tu servicio de dictado.
 - **También mientras dictas:** un «abre …» dictado abre la aplicación en lugar de escribirse, y el dictado termina.
 
@@ -202,11 +203,15 @@ Mueve el ratón con la mano delante de la webcam. **Viene desactivado**: actíva
 |---|---|
 | Mueve la mano abierta | El puntero sigue la base de tus dedos |
 | Junta el pulgar y el índice y sepáralos | Clic |
+| Dos pellizcos rápidos | Doble clic (el puntero se queda quieto entre ellos) |
 | Junta los dedos, mantenlos juntos y mueve la mano | Arrastrar |
 | Junta el pulgar y el dedo corazón | Clic derecho |
-| Levanta el índice y el corazón (una «V») y mueve la mano arriba o abajo | Desplazar |
+| Levanta el índice y el corazón separados (una «V»), espera un momento y mueve la mano arriba o abajo | Desplazar |
+| Cierra el puño | Pausa: el puntero se detiene y no se hace clic hasta que abres la mano |
 
-- **Ctrl+Alt+H** (o el menú de la bandeja) enciende y apaga la cámara. La cámara solo está encendida mientras la usas.
+- **Ctrl+Alt+H** (o el menú de la bandeja) enciende y apaga la cámara. Con los comandos de voz activados, también puedes decir *«enciende la cámara»* o *«apaga la cámara»*. La cámara solo está encendida mientras la usas.
+- Al encender la cámara aparece unos segundos una guía con un dibujo de cada gesto (también están en Configuración → Control con la mano).
+- El puntero es estable: los temblores pequeños se ignoran, y un clic o doble clic no lo mueve.
 - Una pequeña vista en la esquina muestra lo que ve la cámara y tu mano. Los clics la atraviesan. Puedes quitarla en cualquier momento, también con la cámara encendida.
 - Un anillo brillante sigue al puntero: violeta y cian al moverlo, más pequeño y ámbar al hacer clic o arrastrar, con flechas al desplazar (se puede desactivar).
 - Eliges la cámara y cuánto mueves la mano para cruzar la pantalla.
@@ -445,6 +450,7 @@ Paster.exe --demo-open out.txt "abre la calculadora" "abre youtube"   # qué abr
 Paster.exe --demo-hand foto.jpg out.png                          # la vista previa del cursor con la mano para una foto
 Paster.exe --demo-listen es out.txt a.wav b.wav                 # lo que oye la escucha sin conexión en WAV de 16 kHz, y qué abriría
 Paster.exe --demo-glow out.png                                  # el brillo del puntero del cursor con la mano
+Paster.exe --demo-guide out.png                                 # la guía de gestos (y out.big.png: los dibujos en grande)
 Paster.exe --demo-gestures señala.jpg v.jpg out.txt              # una secuencia de gestos; las acciones del ratón van a un archivo
 ```
 

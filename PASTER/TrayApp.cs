@@ -49,7 +49,9 @@ class TrayApp : ApplicationContext
         voice = new VoiceListener(cfg, ui);
         voice.RunningChanged += BuildMenu;
         voice.Failed += msg => Balloon(6000, L.T("Voice commands", "Comandos de voz"), msg, ToolTipIcon.Warning);
-        voice.Said += msg => { if (toast == null || toast.IsDisposed) toast = new VoiceToast(); toast.Say(msg); };
+        voice.Said += Say;
+        voice.HandRequested += HandByVoice;
+        voice.DictationRequested += () => { if (dictation == null && cfg.Dictation.Enabled) ToggleDictation(); };
         doubleCtrl.Fired += () => Trigger(null);
         // Shortcuts stay active while Settings is open (so a new one can be tried right away);
         // they pause only while a shortcut box is recording keys.
@@ -332,6 +334,34 @@ class TrayApp : ApplicationContext
         if (voice.Running) { cfg.Voice.Listen = false; cfg.Save(); voice.Sync(); BuildMenu(); return; }
         if (!VoiceAssets.Ready(VoiceAssets.For(cfg))) { OpenSettings(SettingsForm.PageDictation); return; }
         cfg.Voice.Listen = true; cfg.Save(); voice.Sync();
+    }
+
+    /// <summary>A short note at the bottom of the screen.</summary>
+    void Say(string message)
+    {
+        if (toast == null || toast.IsDisposed) toast = new VoiceToast();
+        toast.Say(message);
+    }
+
+    /// <summary>"Enciende la cámara" / "apaga la cámara". Turning it on by voice also turns the feature on.</summary>
+    void HandByVoice(bool on)
+    {
+        if (!on)
+        {
+            if (hand.Running) { hand.Stop(); Say(L.T("Camera off", "Cámara apagada")); }
+            return;
+        }
+        if (hand.Running) return;
+        if (!cfg.Hand.Enabled) { cfg.Hand.Enabled = true; cfg.Save(); Apply(); }
+        if (!HandAssets.Ready)
+        {
+            // the first time its files must be downloaded: Settings does it and shows the progress
+            Say(L.T("Hand control needs a one-time download first", "El control con la mano necesita antes una descarga única"));
+            OpenSettings(SettingsForm.PageHand);
+            return;
+        }
+        hand.Start();
+        Say(L.T("Camera on: show your hand", "Cámara encendida: muestra tu mano"));
     }
 
     void OpenSettings() => OpenSettings(0);
